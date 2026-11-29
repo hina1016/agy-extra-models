@@ -19,6 +19,7 @@
 **验证过的例子**
 
 - [magpie](https://github.com/yetone/magpie)（0.1.5070）。用 magpie 的话，直接装 [magpie-agy-native](https://github.com/hina1016/magpie-agy-native) 更省事，不用填端点。
+- [AxonHub](https://github.com/looplj/axonhub)（v1.0.0-beta12，2026-11-29）：端点地址填 `/v1beta` 或 `/gemini/v1beta` 前面那部分。DeepSeek 六项检查全过，GPT 过五项（GPT 本来就不返回思考）；当时它的 Claude 渠道被上游限流，没测成。
 
 你用的网关通过了检查？欢迎把检查结果贴到 issue 里，我们会补进这份列表。
 

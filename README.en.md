@@ -19,6 +19,7 @@ Apart from Google, hardly any provider offers Gemini's format directly, so other
 **Verified examples**
 
 - [magpie](https://github.com/yetone/magpie) (0.1.5070). If you use magpie, install [magpie-agy-native](https://github.com/hina1016/magpie-agy-native) instead: there's no endpoint to fill in.
+- [AxonHub](https://github.com/looplj/axonhub) (v1.0.0-beta12, 2026-11-29): the endpoint is the address in front of `/v1beta` or `/gemini/v1beta`. DeepSeek passed all six checks and GPT five (GPT doesn't return its thoughts); its Claude channel was rate-limited upstream at the time, so Claude wasn't tested.
 
 Has your gateway passed the checks? Post their output in an issue and it will go on this list.
 
