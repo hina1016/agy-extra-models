@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | English
 
-> **Work in progress.** The core comes from [magpie-agy-native](https://github.com/hina1016/magpie-agy-native), where it already runs; the parts of its own (the setup wizard, the compatibility checks, starting at login) aren't written yet. What follows describes it as it will be; the parts marked "planned" don't work yet.
+> **Work in progress.** The core comes from [magpie-agy-native](https://github.com/hina1016/magpie-agy-native), where it already runs; of the parts of its own, the compatibility checks (`doctor`) work, while the setup wizard and starting at login aren't written yet. What follows describes it as it will be; the parts marked "planned" don't work yet.
 
 `agy-extra-models` adds the models on an endpoint you bring to Antigravity's own model list, in the desktop app and in `agy` in the terminal. It is magpie-agy-native without magpie.
 
@@ -55,15 +55,22 @@ Requirements: macOS, Antigravity installed, and an endpoint that speaks Gemini's
 - **No change to the app**: Antigravity is not modified or re-signed, and it keeps updating itself. Turn it off and Antigravity goes straight to Google again.
 - **It says what doesn't fit**: when a model is added, the endpoint is checked first, and a failed check names what is missing; an error says whether it came from the endpoint or from this project.
 
-### Compatibility checks (planned)
+### Compatibility checks
 
-A few tiny requests check the endpoint when a model is added (they use a little of your quota, and can be skipped); `doctor` runs them again, and replies are watched for the same things while it runs.
+`agy-extra-models doctor` sends an endpoint a few tiny requests to see whether its models can go into Antigravity, using a little quota. The requests are written the way the local endpoint writes its own. Later, `setup` will run the same checks when a model is added, and replies will be watched for the same things while it runs (planned).
+
+```sh
+agy-extra-models doctor --endpoint <address> --model <model> --key-file <a file holding only the key>
+```
+
+`--endpoint` is the address in front of `/v1beta`. The key can also come from `AGY_EXTRA_MODELS_KEY`. Output follows `LANG`.
 
 | Check | When it fails |
 | --- | --- |
 | Gemini's format | Not added: the address only speaks OpenAI's format and needs a gateway in front of it |
-| Tool calls | Not added: Antigravity reads and writes files through tools |
 | Usage reports | Not added: long conversations wouldn't be compacted in time and would overflow the window |
+| Tool calls | Not added: Antigravity reads and writes files through tools |
+| Tool results sent back | Not added: sent tool results the way the language server sends them, the endpoint has to answer, or every turn after a tool call fails |
 | Call ids | A warning: with several calls in one turn, results may be matched to the wrong call |
 | Reasoning levels | Refused levels stay out of the picker; if levels change nothing, the model gets one entry |
 | Thoughts | A warning: the model's reasoning isn't shown, and caching may suffer |

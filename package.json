@@ -10,6 +10,9 @@
     "agy",
     "gemini"
   ],
+  "bin": {
+    "agy-extra-models": "bin/agy-extra-models.mjs"
+  },
   "engines": {
     "node": ">=20"
   },
