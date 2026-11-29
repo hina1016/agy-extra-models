@@ -7,7 +7,7 @@ import zlib from 'node:zlib'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createProxy } from '../lib/proxy.mjs'
+import { createProxy, callerRefusal } from '../lib/proxy.mjs'
 import { PLACEHOLDER_SIGNATURE } from '../lib/signatures.mjs'
 
 const CATALOGUE = {
@@ -56,6 +56,18 @@ function post(pathname, body, headers = {}) {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: 'Bearer GOOGLE-TOKEN', ...headers },
     body: JSON.stringify(body),
+  })
+}
+// A request with headers fetch won't let a test choose (Host, Origin).
+function raw(port, pathname, headers = {}, body = '{}') {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path: pathname, method: 'POST', headers: { 'content-type': 'application/json', ...headers } }, res => {
+      let text = ''
+      res.on('data', chunk => { text += chunk })
+      res.on('end', () => resolve({ status: res.statusCode, text }))
+    })
+    req.on('error', reject)
+    req.end(body)
   })
 }
 const envelope = (model, request = {}) => ({
@@ -279,8 +291,55 @@ test('magpie down: a clear error, Google still reachable', async () => {
 })
 
 test('the exit route needs the token', async () => {
-  const response = await fetch(base + '/__agy-native/exit', { method: 'POST', headers: { 'x-agy-native-token': 'wrong' } })
-  assert.equal(response.status, 403)
+  for (const headers of [{}, { 'x-agy-native-token': 'wrong' }, { 'x-agy-native-token': 'secreT' }]) {
+    const response = await fetch(base + '/__agy-native/exit', { method: 'POST', headers })
+    assert.equal(response.status, 403, JSON.stringify(headers))
+  }
+})
+
+test('callerRefusal names what gives a web page away', () => {
+  for (const host of ['127.0.0.1:47390', 'localhost:47390', 'LOCALHOST', '[::1]:47390', '127.0.0.1'])
+    assert.equal(callerRefusal({ host }), undefined, host)
+  assert.equal(callerRefusal({ host: 'evil.example:47390' }), 'Host "evil.example:47390"')
+  assert.equal(callerRefusal({ host: '127.0.0.1.nip.io' }), 'Host "127.0.0.1.nip.io"')
+  assert.equal(callerRefusal({ host: '[::1' }), 'Host "[::1"')
+  assert.equal(callerRefusal({}), 'Host ""')
+  assert.equal(callerRefusal({ host: '127.0.0.1:1', origin: 'null' }), 'Origin "null"')
+  assert.equal(callerRefusal({ host: '127.0.0.1:1', 'sec-fetch-site': 'cross-site' }), 'Sec-Fetch-Site "cross-site"')
+  // Node's own fetch sends Sec-Fetch-Mode: that alone is no browser
+  assert.equal(callerRefusal({ host: '127.0.0.1:1', 'sec-fetch-mode': 'cors' }), undefined)
+})
+
+test('a web page is refused before anything reaches Google or magpie', async () => {
+  const lines = []
+  const guarded = createProxy({
+    stateFile, dataDir: path.join(dir, 'data-guard'), options: { upstream: googleUrl },
+    log: (level, message) => lines.push(`${level} ${message}`),
+  })
+  const { port } = await guarded.listen(0)
+  try {
+    const before = { google: google.length, magpie: magpie.length }
+    const turn = JSON.stringify(envelope('extra-deepseek-v4-pro'))
+    const generate = '/v1internal:streamGenerateContent?alt=sse'
+    for (let i = 0; i < 2; i++) {
+      const { status, text } = await raw(port, generate, { origin: 'https://evil.example' }, turn)
+      assert.equal(status, 403)
+      assert.match(JSON.parse(text).error.message, /serves only Antigravity and agy on this computer/)
+    }
+    // once for each kind of caller, not for every request
+    assert.equal(lines.filter(l => l.includes('refused a request with Origin "https://evil.example"')).length, 1)
+    for (const headers of [{ 'sec-fetch-site': 'cross-site' }, { host: 'evil.example' }, { host: `rebound.example:${port}` }]) {
+      const { status } = await raw(port, generate, headers, turn)
+      assert.equal(status, 403, JSON.stringify(headers))
+    }
+    assert.deepEqual({ google: google.length, magpie: magpie.length }, before)
+    for (const host of [`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]) {
+      const { status } = await raw(port, '/v1internal:loadCodeAssist', { host })
+      assert.equal(status, 200, host)
+    }
+  } finally {
+    await guarded.close()
+  }
 })
 
 test('the catalogue and role lines are written when they change, not at every fetch', async () => {

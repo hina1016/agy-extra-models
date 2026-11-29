@@ -11,7 +11,11 @@
 //   token included, stay behind (gemini.mjs).
 //
 // Nothing is logged of a request but the model each turn went to and its outcome.
+//
+// Only Antigravity and agy on this computer may use it (callerRefusal): a web page
+// can reach 127.0.0.1 as well, and would otherwise spend magpie's models through it.
 import http from 'node:http'
+import { timingSafeEqual } from 'node:crypto'
 import path from 'node:path'
 import fs from 'node:fs'
 import { ID_PREFIX, groupsFor, resolveVariant } from './models.mjs'
@@ -68,6 +72,34 @@ function pathOf(url) {
 
 function causeOf(error) {
   return error?.cause?.code || error?.code || error?.cause?.message || error?.message || String(error)
+}
+
+// Antigravity's language server, agy and the plugin itself name the endpoint by its
+// loopback address and send no Origin. What a browser sends does: every POST carries
+// Origin, and Chrome, Firefox and Safari add Sec-Fetch-Site to every request. A page
+// behind a name rebound to 127.0.0.1 sends that name as Host. (Node's fetch adds
+// Sec-Fetch-Mode, so that header tells nothing.)
+const LOOPBACK_NAMES = new Set(['127.0.0.1', 'localhost', '[::1]'])
+
+function hostnameOf(host) {
+  const value = String(host ?? '').trim().toLowerCase()
+  if (value.startsWith('[')) return value.slice(0, value.indexOf(']') + 1)
+  return value.replace(/:\d*$/, '')
+}
+
+// Why a request is refused, or undefined when it may be served.
+export function callerRefusal(headers = {}) {
+  if (!LOOPBACK_NAMES.has(hostnameOf(headers.host))) return `Host ${JSON.stringify(String(headers.host ?? ''))}`
+  if (headers.origin !== undefined) return `Origin ${JSON.stringify(String(headers.origin))}`
+  if (headers['sec-fetch-site'] !== undefined) return `Sec-Fetch-Site ${JSON.stringify(String(headers['sec-fetch-site']))}`
+  return undefined
+}
+
+function sameToken(given, token) {
+  if (typeof given !== 'string' || typeof token !== 'string' || !token) return false
+  const a = Buffer.from(given)
+  const b = Buffer.from(token)
+  return a.length === b.length && timingSafeEqual(a, b)
 }
 
 // onExit: asked to stop now. onHandover: asked to hand over to a successor (see
@@ -305,6 +337,13 @@ export function createProxy({ stateFile, dataDir, options: rawOptions = {}, log 
   }
 
   async function handle(req, res) {
+    const refused = callerRefusal(req.headers)
+    if (refused) {
+      // once for each kind of caller, not for every request it makes
+      logChange('refused', 'warn', `refused a request with ${refused}: only Antigravity and agy on this computer may use ${NAME}`)
+      sendError(res, 403, `${NAME} serves only Antigravity and agy on this computer`)
+      return
+    }
     const url = req.url || '/'
     if (!url.startsWith('/') || url.startsWith('//')) {
       sendError(res, 400, 'only Cloud Code paths are served here')
@@ -322,7 +361,7 @@ export function createProxy({ stateFile, dataDir, options: rawOptions = {}, log 
       return
     }
     if (pathname === EXIT_PATH || pathname === HANDOVER_PATH) {
-      if (req.method !== 'POST' || !token || req.headers['x-agy-native-token'] !== token) {
+      if (req.method !== 'POST' || !sameToken(req.headers['x-agy-native-token'], token)) {
         sendError(res, 403, 'not allowed')
         return
       }

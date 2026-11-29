@@ -99,7 +99,7 @@ agy-extra-models doctor --endpoint <address> --model <model> --key-file <a file 
 
 **Kept on your machine**: the key in the macOS keychain only; the configuration, the endpoint's log (no request headers or content), placeholder numbers, reasoning signatures and shell profile backups in this project's data folder (its path is still open).
 
-**Local only**: the endpoint listens on `127.0.0.1` only, and its control route needs a local token.
+**Local only**: the endpoint listens on `127.0.0.1` only and serves only Antigravity and agy on this computer. It refuses a request whose Host isn't `127.0.0.1` or `localhost`, and one that carries `Origin` or `Sec-Fetch-Site`, as a browser's requests do, so a web page can't use your endpoint's models through it. Its control routes also need a local token.
 
 ## How it relates to magpie-agy-native
 
