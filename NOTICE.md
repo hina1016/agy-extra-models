@@ -2,10 +2,10 @@
 
 ## magpie-agy-native
 
-The core under `core/` (the local endpoint, its supervisor and their tests) is
-magpie-agy-native's (https://github.com/hina1016/magpie-agy-native, MIT). It is
-copied here by `npm run sync-core`, and `core/SOURCE.json` records the commit it
-came from. The core is changed in magpie-agy-native only.
+The core under `core/` (the local endpoint, its supervisor and their tests) started
+as magpie-agy-native's (https://github.com/hina1016/magpie-agy-native, MIT) and is
+developed here. Later changes in magpie-agy-native are merged in by
+`npm run sync-core`, and `core/SOURCE.json` records the commit last merged.
 
 ## AGY Lab
 

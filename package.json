@@ -16,6 +16,6 @@
   "scripts": {
     "sync-core": "node scripts/sync-core.mjs",
     "check-core": "node scripts/sync-core.mjs --check",
-    "test": "node --test core/test/*.test.mjs"
+    "test": "node --test core/test/*.test.mjs test/*.test.mjs"
   }
 }

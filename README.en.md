@@ -96,14 +96,14 @@ A few tiny requests check the endpoint when a model is added (they use a little 
 
 ## How it relates to magpie-agy-native
 
-- The core (the local endpoint, its supervisor and their tests) is magpie-agy-native's, kept in `core/`. `npm run sync-core` copies it from the parent project, and `core/SOURCE.json` records the commit it came from.
-- The core is changed in magpie-agy-native only, then synced here once committed; the sync script refuses to run over a change made in `core/`.
-- This project holds only the standalone parts: the setup wizard, the compatibility checks, the keychain and starting at login.
+- This project started from magpie-agy-native's core (the local endpoint, its supervisor and their tests), kept in `core/`, and develops it here: changes the standalone version needs go straight into `core/`, never back into the parent.
+- The parent's later changes are merged in with `npm run sync-core`. `core/SOURCE.json` records the parent commit last merged, and that commit is the base of a three-way merge: a file changed on one side only takes that side, and one changed on both is merged with `git merge-file`. A conflict leaves git's markers in the file, and the next sync waits until they are resolved.
+- Only what the parent has committed is read, so commit there before syncing.
 
 ```sh
-npm run sync-core     # copy the core from magpie-agy-native
-npm run check-core    # only check whether core/ matches the parent
-npm test              # run the core's tests
+npm run sync-core     # merge magpie-agy-native's changes into core/
+npm run check-core    # only show what a sync would do
+npm test              # run the core's tests and the sync script's
 ```
 
 ## License

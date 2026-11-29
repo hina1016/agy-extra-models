@@ -96,14 +96,14 @@
 
 ## 和 magpie-agy-native 的关系
 
-- 核心代码（本地端点、看护进程和它们的测试）来自 magpie-agy-native，放在 `core/`。`npm run sync-core` 从父项目复制，`core/SOURCE.json` 记着它来自哪个 commit。
-- 核心只在 magpie-agy-native 里改，提交后再同步过来；直接改 `core/` 会被同步脚本拒绝。
-- 本项目自己只放独立版的部分：配置向导、兼容性检查、钥匙串、开机自启。
+- 本项目从 magpie-agy-native 的核心（本地端点、看护进程和它们的测试）起步，放在 `core/`，并在这里独立发展：独立版需要的改动直接改 `core/`，不回头改父项目。
+- 父项目之后的更新用 `npm run sync-core` 合并进来。`core/SOURCE.json` 记着上次合并到父项目的哪个 commit，以它为基线三方合并：只有一边改过的文件取那一边，两边都改过的用 `git merge-file` 合并；有冲突时文件里会留下 git 的冲突标记，解决之后才能再同步。
+- 只读父项目已经提交的内容，所以先在父项目提交，再同步。
 
 ```sh
-npm run sync-core     # 从 magpie-agy-native 同步核心
-npm run check-core    # 只检查 core/ 是否和父项目一致
-npm test              # 跑核心的测试
+npm run sync-core     # 把 magpie-agy-native 的更新合并进 core/
+npm run check-core    # 只看同步会做什么，不改文件
+npm test              # 跑核心和同步脚本的测试
 ```
 
 ## 许可证

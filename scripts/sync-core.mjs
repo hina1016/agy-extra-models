@@ -1,98 +1,189 @@
-// Copies the core this project shares with magpie-agy-native into core/, and records
-// the parent commit it came from in core/SOURCE.json.
+// Brings magpie-agy-native's core changes into core/.
 //
-// This folder sits inside magpie-agy-native's working folder (and in its .gitignore).
-// The parent is the one place the core changes: an edit made under core/ is refused
-// here rather than overwritten, so that it can be made in the parent first.
+// This project started from a copy of that core and develops its own copy. The
+// parent's later changes are merged in three ways: the parent commit recorded in
+// core/SOURCE.json is the common base, core/ is ours, the parent's latest commit is
+// theirs. A file changed on one side only takes that side; a file changed on both is
+// merged with `git merge-file`, and a conflict leaves git's markers in it, to be
+// resolved before the next sync.
 //
-//   npm run sync-core              copy the parent's core into core/
-//   npm run check-core             say whether core/ matches the parent; change nothing
-//   AGY_PARENT=<folder>            the parent's folder, when it isn't ..
-//   --allow-dirty                  copy even when the parent's core has uncommitted changes
+//   npm run sync-core     merge the parent's committed changes since the last sync
+//   npm run check-core    say what a sync would do; change nothing
+//   AGY_PARENT=<folder>   the parent's folder, when it isn't ..
+//
+// Only what the parent has committed is read: commit there first.
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
-
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const parent = path.resolve(root, process.env.AGY_PARENT || '..')
-const core = path.join(root, 'core')
-const sourceFile = path.join(core, 'SOURCE.json')
-const args = new Set(process.argv.slice(2))
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 // The core: the endpoint, its supervisor and their tests. magpie's agent row
 // (agent.js), the plugin entry (index.mjs) and the test of those two stay behind.
-const INCLUDE = ['package.json', 'daemon.mjs', 'lib', 'test']
-const EXCLUDE = new Set(['test/plugin.test.mjs'])
+export const INCLUDE = ['package.json', 'daemon.mjs', 'lib', 'test']
+export const EXCLUDE = new Set(['test/plugin.test.mjs'])
+const PARENT_NAME = 'magpie-agy-native'
+const CONFLICT = /^(<{7}|>{7}) /m
 
-function fail(message) {
-  console.error(`sync-core: ${message}`)
-  process.exit(1)
+const hash = buf => crypto.createHash('sha256').update(buf).digest('hex')
+const same = (a, b) => (a === null || b === null ? a === b : a.equals(b))
+
+function git(dir, args, options = {}) {
+  return execFileSync('git', ['-C', dir, ...args], { maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'], ...options })
 }
 
-const git = (...a) => execFileSync('git', ['-C', parent, ...a], { encoding: 'utf8' }).trim()
-const hash = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+function filesAt(parent, rev) {
+  return git(parent, ['ls-tree', '-r', '--name-only', rev, '--', ...INCLUDE], { encoding: 'utf8' })
+    .split('\n').filter(f => f && !EXCLUDE.has(f))
+}
+
+function read(file) {
+  try {
+    return fs.readFileSync(file)
+  } catch {
+    return null
+  }
+}
+
+function write(file, content) {
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, content)
+}
 
 function walk(base, rel) {
   const full = path.join(base, rel)
   if (!fs.existsSync(full)) return []
   if (!fs.statSync(full).isDirectory()) return [rel]
-  return fs.readdirSync(full, { withFileTypes: true })
-    .filter(entry => entry.name !== '.DS_Store')
-    .flatMap(entry => walk(base, path.posix.join(rel, entry.name)))
+  return fs.readdirSync(full).filter(name => name !== '.DS_Store').flatMap(name => walk(base, path.posix.join(rel, name)))
 }
 
-const filesOf = base => INCLUDE.flatMap(p => walk(base, p)).filter(f => !EXCLUDE.has(f)).sort()
+// What a sync would do to each core file. Nothing is written.
+export function plan({ parent, core }) {
+  let meta
+  try {
+    meta = JSON.parse(git(parent, ['show', 'HEAD:package.json'], { encoding: 'utf8' }))
+  } catch {
+    throw new Error(`no ${PARENT_NAME} commit in ${parent}; set AGY_PARENT to its folder`)
+  }
+  if (meta.name !== PARENT_NAME) throw new Error(`${parent} holds ${meta.name}, not ${PARENT_NAME}`)
 
-let meta
-try {
-  meta = JSON.parse(fs.readFileSync(path.join(parent, 'package.json'), 'utf8'))
-} catch {
-  fail(`no package.json in ${parent}; set AGY_PARENT to magpie-agy-native's folder`)
+  const conflicted = INCLUDE.flatMap(p => walk(core, p)).filter(f => CONFLICT.test(read(path.join(core, f)).toString('utf8')))
+  if (conflicted.length) throw new Error(`core/ still has conflict markers in ${conflicted.join(', ')}; resolve them first`)
+
+  const head = git(parent, ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+  const uncommitted = git(parent, ['status', '--porcelain', '--', ...INCLUDE], { encoding: 'utf8' })
+    .split('\n').filter(Boolean).map(line => line.slice(3))
+  const recorded = read(path.join(core, 'SOURCE.json'))
+  const base = recorded ? JSON.parse(recorded.toString('utf8')).commit : null
+  if (base) {
+    try {
+      git(parent, ['cat-file', '-e', `${base}^{commit}`])
+    } catch {
+      throw new Error(`the commit core/ was last synced from (${base.slice(0, 7)}) is not in ${parent}`)
+    }
+  }
+
+  const theirsFiles = new Set(filesAt(parent, head))
+  const baseFiles = new Set(base ? filesAt(parent, base) : [])
+  const actions = []
+  for (const file of [...new Set([...baseFiles, ...theirsFiles])].sort()) {
+    const b = baseFiles.has(file) ? git(parent, ['show', `${base}:${file}`]) : null
+    const t = theirsFiles.has(file) ? git(parent, ['show', `${head}:${file}`]) : null
+    const o = read(path.join(core, file))
+    let action
+    if (!base) action = same(o, t) ? 'same' : 'copy'
+    else if (same(t, b)) action = 'unchanged' // the parent didn't touch it: ours stands
+    else if (same(o, b)) action = t === null ? 'delete' : b === null ? 'add' : 'update' // only the parent changed it
+    else if (same(o, t)) action = 'same' // both made the same change
+    else if (t === null) action = 'keep-ours' // deleted in the parent, changed here
+    else if (o === null) action = 'keep-deleted' // changed in the parent, deleted here
+    else action = 'merge'
+    actions.push({ file, action, base: b, ours: o, theirs: t })
+  }
+  return { parent, core, head, base, version: meta.version, uncommitted, actions }
 }
-if (meta.name !== 'magpie-agy-native') fail(`${parent} holds ${meta.name}, not magpie-agy-native`)
 
-const commit = git('rev-parse', 'HEAD')
-const dirty = git('status', '--porcelain', '--', ...INCLUDE).split('\n').filter(Boolean).map(line => line.slice(3))
-const wanted = filesOf(parent)
-const have = filesOf(core)
-const recorded = fs.existsSync(sourceFile) ? JSON.parse(fs.readFileSync(sourceFile, 'utf8')) : { files: {} }
-
-const changed = wanted.filter(f => !have.includes(f) || hash(path.join(core, f)) !== hash(path.join(parent, f)))
-const removed = have.filter(f => !wanted.includes(f))
-
-if (args.has('--check')) {
-  const same = !changed.length && !removed.length
-  console.log(same
-    ? `core/ matches magpie-agy-native ${meta.version} (${commit.slice(0, 7)})`
-    : `core/ differs from magpie-agy-native ${meta.version} (${commit.slice(0, 7)}): ${changed.length} to update, ${removed.length} to remove`)
-  if (recorded.commit) console.log(`last synced from ${recorded.commit.slice(0, 7)} at ${recorded.syncedAt}`)
-  process.exit(same ? 0 : 1)
+// Carries out a plan and records the parent commit as the next base.
+export function apply(p) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sync-core-'))
+  try {
+    for (const a of p.actions) {
+      const dest = path.join(p.core, a.file)
+      if (a.action === 'copy' || a.action === 'add' || a.action === 'update') write(dest, a.theirs)
+      else if (a.action === 'delete') fs.rmSync(dest, { force: true })
+      else if (a.action === 'merge') {
+        const baseFile = path.join(tmp, 'base')
+        const theirsFile = path.join(tmp, 'theirs')
+        fs.writeFileSync(baseFile, a.base ?? Buffer.alloc(0))
+        fs.writeFileSync(theirsFile, a.theirs)
+        const labels = ['-L', `core/${a.file}`, '-L', `base ${p.base.slice(0, 7)}`, '-L', `${PARENT_NAME} ${p.head.slice(0, 7)}`]
+        let merged
+        a.conflicts = 0
+        try {
+          merged = execFileSync('git', ['merge-file', '-p', ...labels, dest, baseFile, theirsFile], { maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] })
+        } catch (error) {
+          // The exit status counts the conflicts (up to 127); anything above is an error.
+          if (!(error.status > 0 && error.status < 128 && error.stdout)) throw error
+          merged = error.stdout
+          a.conflicts = error.status
+        }
+        write(dest, merged)
+      }
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+  const files = Object.fromEntries(p.actions.filter(a => a.theirs).map(a => [a.file, hash(a.theirs)]))
+  write(path.join(p.core, 'SOURCE.json'), JSON.stringify({
+    from: PARENT_NAME,
+    version: p.version,
+    commit: p.head,
+    syncedAt: new Date().toISOString(),
+    files,
+  }, null, 2) + '\n')
+  return p
 }
 
-// Files changed under core/ since the last sync belong in the parent.
-const edited = have.filter(f => recorded.files[f] && hash(path.join(core, f)) !== recorded.files[f])
-const added = have.filter(f => !recorded.files[f])
-if (Object.keys(recorded.files).length && (edited.length || added.length)) {
-  fail(`core/ was changed here (${[...edited, ...added].join(', ')}). Make the change in magpie-agy-native, commit it, then sync.`)
-}
-if (dirty.length && !args.has('--allow-dirty')) {
-  fail(`magpie-agy-native has uncommitted core changes (${dirty.join(', ')}). Commit them first, or pass --allow-dirty.`)
+const QUIET = new Set(['unchanged', 'same'])
+const SAYS = {
+  copy: 'copied',
+  add: 'added',
+  update: 'updated',
+  delete: 'deleted',
+  merge: 'merged',
+  'keep-ours': 'kept ours (the parent deleted it, it was changed here)',
+  'keep-deleted': 'left deleted (it was deleted here, the parent changed it)',
 }
 
-for (const f of removed) fs.rmSync(path.join(core, f))
-for (const f of changed) {
-  fs.mkdirSync(path.dirname(path.join(core, f)), { recursive: true })
-  fs.copyFileSync(path.join(parent, f), path.join(core, f))
+function report(p, done) {
+  const from = `${PARENT_NAME} ${p.version} (${p.head.slice(0, 7)})`
+  const busy = p.actions.filter(a => !QUIET.has(a.action))
+  if (!busy.length) console.log(`core/ has everything from ${from}${done && p.base !== p.head ? '; recorded it as synced' : ''}`)
+  else {
+    console.log(`${done ? 'synced' : 'a sync would bring in'} ${from}${p.base ? `, since ${p.base.slice(0, 7)}` : ''}:`)
+    for (const a of busy) console.log(`  ${a.file}: ${SAYS[a.action]}${a.conflicts ? `, ${a.conflicts} conflict${a.conflicts > 1 ? 's' : ''} to resolve` : ''}`)
+  }
+  if (p.uncommitted.length) console.log(`note: ${PARENT_NAME} has uncommitted changes that were left out (${p.uncommitted.join(', ')})`)
+  return busy
 }
-fs.writeFileSync(sourceFile, JSON.stringify({
-  from: 'magpie-agy-native',
-  version: meta.version,
-  commit,
-  dirty,
-  syncedAt: new Date().toISOString(),
-  files: Object.fromEntries(wanted.map(f => [f, hash(path.join(core, f))])),
-}, null, 2) + '\n')
-console.log(`core/ ← magpie-agy-native ${meta.version} (${commit.slice(0, 7)})${dirty.length ? ' with uncommitted changes' : ''}: ` +
-  `${changed.length} updated, ${removed.length} removed, ${wanted.length} in all`)
+
+if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+  const options = { parent: path.resolve(root, process.env.AGY_PARENT || '..'), core: path.join(root, 'core') }
+  try {
+    if (process.argv.includes('--check')) {
+      process.exit(report(plan(options), false).length ? 1 : 0)
+    }
+    const p = apply(plan(options))
+    report(p, true)
+    const conflicts = p.actions.filter(a => a.conflicts)
+    if (conflicts.length) {
+      console.log(`resolve the conflict markers in ${conflicts.map(a => `core/${a.file}`).join(', ')}, then run the tests`)
+      process.exit(1)
+    }
+  } catch (error) {
+    console.error(`sync-core: ${error.message}`)
+    process.exit(1)
+  }
+}

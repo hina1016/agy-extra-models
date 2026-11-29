@@ -1,9 +1,8 @@
 {
   "from": "magpie-agy-native",
   "version": "0.1.8",
-  "commit": "86df797ea8ba749b1f8cc91dde26b10635be2845",
-  "dirty": [],
-  "syncedAt": "2026-11-29T11:48:28.631Z",
+  "commit": "82000bdb5d1f950dd0c2ee2f70303c641208368f",
+  "syncedAt": "2026-11-29T12:45:36.541Z",
   "files": {
     "daemon.mjs": "8e044bef2cc65f93f4713759cd11983cf8abb8b7e67baf8cd813bc3d44ef34ca",
     "lib/catalog.mjs": "83fbffd6617d54983699c72b146e4a9da496c9927c7eccd6239f4228e7d35ebf",
