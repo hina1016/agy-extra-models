@@ -1,0 +1,114 @@
+# Antigravity · extra models
+
+简体中文 | [English](README.en.md)
+
+> **开发中。** 核心代码来自 [magpie-agy-native](https://github.com/hina1016/magpie-agy-native)，在那边已经实际运行；独立版自己的部分（配置向导、兼容性检查、开机自启）还没写。下面写的是做完以后的样子，标了“规划中”的部分还不能用。
+
+`agy-extra-models` 把你自备端点上的模型追加进 Antigravity 自带的模型列表，桌面 App 和终端里的 `agy` 都适用。它是 magpie-agy-native 的独立版，不需要 magpie。
+
+- Antigravity 保持 Google 登录，Google 的模型一个不少。
+- 你的模型排在 Google 模型后面，可以在模型选择器里直接选，也能担任 Orchestrator 的编排模型和执行模型。
+- 不修改 App，也不重签名；关掉就恢复原样。
+
+## 需要自备什么
+
+一个 Gemini 格式的端点（`/v1beta/models/<模型>:streamGenerateContent`）和它的 key。本项目只负责 Antigravity 这一侧：不做协议转换，也不担保具体网关。
+
+除了 Google 自己，几乎没有服务商直接提供 Gemini 格式，所以要用其他家的模型，一般要经过一个能把请求转成各家格式的网关。想同时用好几家的模型，选一个统一网关最省事：一个地址、一个 key 就能接多家。只要网关能接收 Gemini 格式的请求，并通过添加模型时的检查，就能用。
+
+**验证过的例子**
+
+- [magpie](https://github.com/yetone/magpie)（0.1.5070）。用 magpie 的话，直接装 [magpie-agy-native](https://github.com/hina1016/magpie-agy-native) 更省事，不用填端点。
+
+你用的网关通过了检查？欢迎把检查结果贴到 issue 里，我们会补进这份列表。
+
+## 适合谁
+
+- 你在用 Antigravity，想在里面用 Google 以外的模型，又不想丢掉 Google 登录和 Google 自己的模型。
+- 你有一个能接收 Gemini 格式的网关，或者愿意架一个。
+- 你希望长对话按模型真实的上下文窗口压缩，而不是被卡在 256K。
+
+目前只支持 macOS：Linux 还没验收，Windows 暂不支持，原因见[需要注意什么](#需要注意什么)。
+
+如果你介意 Google 能看出你的客户端和原版不同，就不适合用它，具体差异也在[需要注意什么](#需要注意什么)里。
+
+## 如何快速开始（规划中）
+
+前提：macOS，已安装 Antigravity，并有一个 Gemini 格式的端点。
+
+1. 安装 `agy-extra-models`（发布方式待定：npm 包或单文件可执行）。
+2. 运行 `agy-extra-models setup`：填端点地址和 key，再勾选要加的模型。key 存进 macOS 钥匙串，不写进文件。
+3. 向导先检查端点是否符合要求，再写好配置、装好开机自启的看护进程。
+4. 重启 Antigravity；用 `agy` 的话，新开一个终端。
+5. 打开 Antigravity 的模型选择器，Google 模型后面就是你的模型。在终端里，可以用 `agy models` 查看列表。
+
+**加端点或模型**：`agy-extra-models add`。**重新检查端点**：`agy-extra-models doctor`。
+
+## 功能
+
+- **追加，不替换**：Google 下发的模型条目原样保留，你的模型排在后面。有推理档位的模型，和 Gemini 一样带档位子菜单。
+- **模型信息自动补齐**：窗口、最大输出、档位优先用端点自己报的；端点没给，先问你，并预填 [models.dev](https://models.dev) 的公开数据，回车即采用。代码里不内置任何模型的默认值。
+- **按真实窗口压缩上下文**：压缩点跟着模型自己的上下文窗口走，不受 Antigravity 给 Google 系模型设的 256K 上限。
+- **Orchestrator**：你的模型可以选作编排模型，也可以选作执行模型；也能和 Google 模型混搭，比如 Gemini 规划、你的模型执行。
+- **终端里的 `agy` 同样生效**。
+- **不改 App**：不修改、不重签 Antigravity，它照常自动更新。关掉后，Antigravity 就回到直连 Google。
+- **说清楚哪里不兼容**：添加模型时先检查端点，不符合要求就说明是哪一项；出错时注明是端点还是本项目的问题。
+
+### 兼容性检查（规划中）
+
+添加模型时发几个很小的请求检查端点（会花一点额度，可以跳过），`doctor` 可以重跑；运行中也按同样几条检查回包。
+
+| 检查项 | 不通过时 |
+| --- | --- |
+| Gemini 格式 | 不能添加：这个地址只认 OpenAI 格式，需要在前面加一个网关 |
+| 工具调用 | 不能添加：Antigravity 读写文件全靠工具 |
+| 用量回报 | 不能添加：长对话不会按时压缩，最后会超窗报错 |
+| 调用 id | 提示：一轮里有多个调用时，结果可能对应错 |
+| 档位 | 被拒的档位不放进选择器；不起作用就只给一个条目 |
+| 思考内容 | 提示：看不到思考过程，缓存效果可能变差 |
+
+## 需要注意什么
+
+- **平台**：核心部分只在 macOS（Apple Silicon）上验证过。Linux 走的是同一条路径，但还没验收。Windows 暂不支持：本项目通过 shell 配置文件把 `CLOUD_CODE_URL` 交给 Antigravity，而 Windows 上的 Antigravity 不从 shell 读取环境。
+- **依赖未公开的机制**：改道靠的是 Antigravity 语言服务认的环境变量 `CLOUD_CODE_URL`。Google 没有公开这个变量，新版本可能会去掉。去掉之后，本项目只是不再生效，Antigravity 本身照常可用。
+- **不能和 magpie-agy-native 同时开**：两者用同一个本地端口和同一段 shell 配置，二选一。
+- **会改 shell 配置**：打开时会在登录 shell 的配置文件（zsh 是 `~/.zshrc`）里写入一段带标记的代码，只在本地端点在线时导出 `CLOUD_CODE_URL`；第一次修改前先备份原文件，关掉时删掉这段代码。
+- **改动要重启才生效**：开关、调整模型之后，都要重启 Antigravity；`agy` 要新开终端。
+- **本地端点承载 Antigravity 的全部 Google 流量**：所有请求都经过 `127.0.0.1:47390`。端点退出后，看护进程会把它重新拉起；端点不在的那段时间，已经开着的 Antigravity 连不上 Google，重启 Antigravity 就能恢复直连。
+- **Orchestrator 的取舍**：为了让你的模型留在 Orchestrator 的候选名单里，本项目把实验开关 `use-aicode-mendel` 改为 false，让开关刷新继续走 Cloud Code。Google 能看到这个差异。
+- **账号风险**：发给 Google 的请求都由 Antigravity 自己发出，端点原样转发，除了上一条的开关。但在同一个会话里混用模型时，Google 会看到不是它的模型生成的回合（见[隐私](#隐私)）。所以仍不能保证不被识别或限制。是否使用、是否符合服务条款，请自行判断。
+
+## 隐私
+
+**你的模型的请求**：只发给你自备的端点，不经过 Google，也不带你的 Google 令牌。
+
+**Google 模型的请求**：经本地端点原样转发给 Google，端点不记录内容。
+
+**仍会发给 Google 的内容**：下面两种情况来自 Antigravity 自身，和本项目无关。
+
+- 同一个会话里切回 Google 模型时，整段历史（包括你的模型的回合）都会发给 Google。
+- Antigravity 的安全检查（Gemini Flash Lite）会发送最近几步操作的摘录；长会话的检查点摘要也由它生成。
+
+**本地保存的东西**：key 只在 macOS 钥匙串里；配置、端点日志（不记请求头和内容）、占位编号、推理签名和 shell 配置的备份放在本项目的数据目录里（路径待定）。
+
+**只在本机**：端点只监听 `127.0.0.1`，管理接口需要本地令牌。
+
+## 和 magpie-agy-native 的关系
+
+- 核心代码（本地端点、看护进程和它们的测试）来自 magpie-agy-native，放在 `core/`。`npm run sync-core` 从父项目复制，`core/SOURCE.json` 记着它来自哪个 commit。
+- 核心只在 magpie-agy-native 里改，提交后再同步过来；直接改 `core/` 会被同步脚本拒绝。
+- 本项目自己只放独立版的部分：配置向导、兼容性检查、钥匙串、开机自启。
+
+```sh
+npm run sync-core     # 从 magpie-agy-native 同步核心
+npm run check-core    # 只检查 core/ 是否和父项目一致
+npm test              # 跑核心的测试
+```
+
+## 许可证
+
+[MIT](LICENSE)。
+
+- 核心代码来自 [magpie-agy-native](https://github.com/hina1016/magpie-agy-native)（MIT）。
+- 灵感来自 [AGY Lab](https://github.com/Fanch-hui/agy-lab)：在语言服务和 Google 之间放一个本地端点，在模型目录里追加条目，再接管这些条目的生成请求。本项目没有使用 AGY Lab 的代码，两者的做法也不同，详见 [NOTICE.md](NOTICE.md)。
+- Antigravity、agy 和 Google Cloud Code 是 Google 的产品。本项目与 Google、magpie 的作者以及 AGY Lab 均无关联。

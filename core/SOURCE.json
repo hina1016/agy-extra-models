@@ -1,0 +1,30 @@
+{
+  "from": "magpie-agy-native",
+  "version": "0.1.8",
+  "commit": "86df797ea8ba749b1f8cc91dde26b10635be2845",
+  "dirty": [],
+  "syncedAt": "2026-11-29T11:48:28.631Z",
+  "files": {
+    "daemon.mjs": "8e044bef2cc65f93f4713759cd11983cf8abb8b7e67baf8cd813bc3d44ef34ca",
+    "lib/catalog.mjs": "83fbffd6617d54983699c72b146e4a9da496c9927c7eccd6239f4228e7d35ebf",
+    "lib/flags.mjs": "6f38396270d0a285977c870fa2dd79a0981dc71e3009b9c7a77ea2fa912ea30e",
+    "lib/gemini.mjs": "e60bc1546fef5c798dfbe4f5008db4374e079b8056415fe935aa68d08a5c614f",
+    "lib/handover.mjs": "3b946947735943e9998ae48aaec628feb18432a085550967cd1108462745763c",
+    "lib/models.mjs": "569b544c29e75b247b4c3ba4cfabaf84411b1f1e3f8def1572f7bd2438a21533",
+    "lib/paths.mjs": "514a86897c19fb5e6cd8ac93970bbf02144eed27c8c6dee63cdada939bb3c528",
+    "lib/placeholders.mjs": "2d19d75d92238e6fd2883e10a00022a26ba9b88b953722c79cc484276e3fa49b",
+    "lib/proxy.mjs": "ad1aebdd72e2491f484e095e969f2834550477e7c154fa67d559ed38a3e70386",
+    "lib/shell.mjs": "d744dba6861a469952efe54e9c123aa0202aeaab80f5601c7a34d43d9b79254d",
+    "lib/signatures.mjs": "296769106d26ae059cefa569bedcdbcc5370d6b954ca22f378b52efb630cafe7",
+    "lib/supervisor.mjs": "6f995bf10344e30612ccb2c715d9eee8c7ffe9847ce324f7a278520e0bfd7c1c",
+    "lib/upstream.mjs": "429dcbf4a41d86539c107009ba7d32c809f354f0b8340ac0640fe353045f90ae",
+    "package.json": "c32964361ee8eaeddde5f22a0d2f63ac432ec5038eca6654316b8b64f9590edf",
+    "test/catalog.test.mjs": "0210982c4a384f92f07d4304ce6b3d5789a8d4fb34ad1427f37d668fae109579",
+    "test/gemini.test.mjs": "a4c1bdf19b1864f1e532dd62c26e20faa292f8eaa53dd9372de52bb864c1dc34",
+    "test/handover.test.mjs": "0097f48d14c82e97edf5a41fa056ec868c35ed1251d74117a2f44ff94d32646e",
+    "test/proxy.test.mjs": "96deba178ef4f2be1779cc1612bff19da5bccd75de00aa15a5ea17df4ef48584",
+    "test/shell.test.mjs": "0ab48c26f447ed65ddbac07f0d92d8a7d932a8cfcdf7afd20fffc6151249a8d9",
+    "test/signatures.test.mjs": "5e43abb301847f37047273c69339362d72d0e540288c7ba23de8f5ea1d34c963",
+    "test/supervisor.test.mjs": "7d4e9585f8923e9c65d4f21f04092c647a613609e10593d7ab00014b2109c7b6"
+  }
+}

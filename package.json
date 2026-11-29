@@ -1,0 +1,21 @@
+{
+  "name": "agy-extra-models",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Your own endpoint's models in Antigravity's own model list (desktop app and agy CLI), beside Google's, with Google's sign-in kept",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "antigravity",
+    "agy",
+    "gemini"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "sync-core": "node scripts/sync-core.mjs",
+    "check-core": "node scripts/sync-core.mjs --check",
+    "test": "node --test core/test/*.test.mjs"
+  }
+}
