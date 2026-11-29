@@ -2,8 +2,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-export const NAME = 'magpie-agy-native'
-export const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
+export const NAME = 'agy-extra-models'
+// The magpie plugin this project grew from; it holds the same port when its row is on.
+export const MAGPIE_NAME = 'magpie-agy-native'
+export const VERSION = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version
 export const DEFAULT_PORT = 47390
 export const DEFAULT_UPSTREAM = 'https://daily-cloudcode-pa.googleapis.com'
 export const HEALTH_PATH = '/__agy-native/health'
@@ -13,11 +15,11 @@ export const HANDOVER_PATH = '/__agy-native/handover'
 // The file magpie writes when the agent row is switched on (agent.js `config`),
 // and the folder the plugin keeps its own files in. Overridable for tests.
 export function stateFile(env = process.env, home = os.homedir()) {
-  return env.AGY_NATIVE_STATE || path.join(home, '.config', 'magpie', 'agy-native.json')
+  return env.AGY_NATIVE_STATE || path.join(home, '.config', 'agy-extra-models', 'state.json')
 }
 
 export function dataDir(env = process.env, home = os.homedir()) {
-  return env.AGY_NATIVE_DATA || path.join(home, '.config', 'magpie', 'agy-native')
+  return env.AGY_NATIVE_DATA || path.join(home, '.config', 'agy-extra-models')
 }
 
 export function readJSON(file, fallback) {

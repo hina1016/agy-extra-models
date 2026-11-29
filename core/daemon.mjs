@@ -6,7 +6,7 @@ import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { createProxy } from './lib/proxy.mjs'
 import { claimSuccession, waitingSuccessor, DRAIN_MS } from './lib/handover.mjs'
-import { NAME, VERSION, HEALTH_PATH, stateFile, dataDir, readJSON, makeLogger, connected, optionsOf } from './lib/paths.mjs'
+import { NAME, MAGPIE_NAME, VERSION, HEALTH_PATH, stateFile, dataDir, readJSON, makeLogger, connected, optionsOf } from './lib/paths.mjs'
 
 const IDLE_MS = 10 * 60 * 1000
 // How often a successor tries the port while the endpoint in place finishes.
@@ -117,7 +117,9 @@ try {
   }
   const other = await holderOf(options.port)
   if (other?.name !== NAME) {
-    log('error', `127.0.0.1:${options.port} is taken by another program; set "port" in the plugin's options`)
+    log('error', other?.name === MAGPIE_NAME
+      ? `127.0.0.1:${options.port} is held by ${MAGPIE_NAME}'s endpoint: switch its row off in magpie first, the two can't run at once`
+      : `127.0.0.1:${options.port} is taken by another program; set another port in ${NAME}'s config`)
     process.exit(1)
   }
   if (!other.leaving) {
@@ -139,7 +141,7 @@ fs.writeFileSync(path.join(dir, 'daemon.pid'), String(process.pid))
 // Switched off in magpie: keep serving language servers started before, then go.
 setInterval(() => {
   const idle = Date.now() - Math.max(proxy.stats.lastRequest, proxy.stats.started)
-  if (!connected(readJSON(file, {})) && idle > IDLE_MS) stop('switched off in magpie, and idle')
+  if (!connected(readJSON(file, {})) && idle > IDLE_MS) stop('switched off, and idle')
 }, 60 * 1000)
 process.on('SIGTERM', () => stop('SIGTERM'))
 process.on('SIGINT', () => stop('SIGINT'))

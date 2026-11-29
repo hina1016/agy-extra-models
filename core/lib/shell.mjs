@@ -9,11 +9,11 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-export const BEGIN = '# >>> magpie agy-native >>>'
-export const END = '# <<< magpie agy-native <<<'
+export const BEGIN = '# >>> agy-extra-models >>>'
+export const END = '# <<< agy-extra-models <<<'
 const NOTE = [
-  '# Added by the magpie plugin magpie-agy-native, and taken out when its row is switched off:',
-  "# Antigravity and agy reach Google through its local endpoint, which adds magpie's models to their list.",
+  '# Added by agy-extra-models, and taken out when it is switched off:',
+  "# Antigravity and agy reach Google through its local endpoint, which adds your endpoint's models to their list.",
 ]
 
 export function blockFor(kind, port, scope = 'all') {

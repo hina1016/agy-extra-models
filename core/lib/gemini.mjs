@@ -97,7 +97,7 @@ export function errorMessage(status, text) {
   } catch {}
   if (!message) message = String(text || '').trim()
   if (message.length > 600) message = message.slice(0, 600) + '…'
-  return `magpie answered ${status}${message ? ': ' + message : ''}`
+  return `the endpoint answered ${status}${message ? ': ' + message : ''}`
 }
 
 export function cloudCodeError(status, message) {

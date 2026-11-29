@@ -46,10 +46,10 @@ test('normalizeModel reads the agent connect shape and /v1/models shape', () => 
 test('groupsFor makes one family per model, one variant per level, and skips speech-sized models', () => {
   const [sol, deepseek, ...rest] = groupsFor(MODELS)
   assert.equal(rest.length, 0)
-  assert.equal(sol.group, 'magpie-acme-gpt-6.2-sol')
-  assert.deepEqual(sol.variants.map(v => v.id), ['magpie-acme-gpt-6.2-sol-low', 'magpie-acme-gpt-6.2-sol-high', 'magpie-acme-gpt-6.2-sol-xhigh'])
+  assert.equal(sol.group, 'extra-acme-gpt-6.2-sol')
+  assert.deepEqual(sol.variants.map(v => v.id), ['extra-acme-gpt-6.2-sol-low', 'extra-acme-gpt-6.2-sol-high', 'extra-acme-gpt-6.2-sol-xhigh'])
   assert.equal(sol.variants[2].label, 'GPT-6.2 Sol · acme (Extra High)')
-  assert.deepEqual(deepseek.variants, [{ id: 'magpie-deepseek-deepseek-v4-pro', effort: '', label: 'DeepSeek V4 Pro · deepseek' }])
+  assert.deepEqual(deepseek.variants, [{ id: 'extra-deepseek-deepseek-v4-pro', effort: '', label: 'DeepSeek V4 Pro · deepseek' }])
 })
 
 test("groupsFor keeps magpie's own label when it names the provider", () => {
@@ -69,11 +69,11 @@ test('groupsFor gives colliding models distinct, stable ids', () => {
 
 test('resolveVariant maps an entry back to the magpie model and level', () => {
   const families = groupsFor(MODELS)
-  const sol = resolveVariant('magpie-acme-gpt-6.2-sol-high', families)
+  const sol = resolveVariant('extra-acme-gpt-6.2-sol-high', families)
   assert.deepEqual({ ref: sol.ref, effort: sol.effort }, { ref: 'acme/gpt-6.2-sol', effort: 'high' })
-  assert.equal(resolveVariant('magpie-deepseek-deepseek-v4-pro', families).effort, '')
+  assert.equal(resolveVariant('extra-deepseek-deepseek-v4-pro', families).effort, '')
   assert.equal(resolveVariant('gemini-4-neon-high', families), undefined)
-  assert.equal(resolveVariant('magpie-unknown', families), undefined)
+  assert.equal(resolveVariant('extra-unknown', families), undefined)
 })
 
 test("injectCatalogue adds magpie entries after Google's and leaves Google's as they were", () => {
@@ -85,16 +85,16 @@ test("injectCatalogue adds magpie entries after Google's and leaves Google's as 
   assert.deepEqual(catalogue.groupedModels['gemini-4-neon'], before.groupedModels['gemini-4-neon'])
   assert.equal(catalogue.defaultAgentModelId, 'gemini-4-neon-high')
   assert.equal(added.length, 4)
-  const entry = catalogue.models['magpie-acme-gpt-6.2-sol-high']
+  const entry = catalogue.models['extra-acme-gpt-6.2-sol-high']
   assert.equal(entry.apiProvider, DEFAULT_API_PROVIDER)
   assert.ok(!CAPPED_API_PROVIDERS.has(entry.apiProvider), 'the default provider is not one the 256K cap applies to')
   assert.equal(entry.maxTokens, 922000)
   assert.equal(entry.maxOutputTokens, 128000)
   assert.equal(entry.supportsImages, true)
   assert.equal(entry.supportsThinking, true)
-  assert.equal(entry.tagTitle, 'magpie')
-  assert.equal(catalogue.models['magpie-deepseek-deepseek-v4-pro'].supportsThinking, false)
-  const family = catalogue.groupedModels['magpie-acme-gpt-6.2-sol']
+  assert.equal(entry.tagTitle, 'extra')
+  assert.equal(catalogue.models['extra-deepseek-deepseek-v4-pro'].supportsThinking, false)
+  const family = catalogue.groupedModels['extra-acme-gpt-6.2-sol']
   assert.deepEqual(family.supportedThinkingLevels.map(l => l.thinkingSuffix), ['low', 'high', 'xhigh'])
   assert.equal(family.defaultThinkingSuffix, 'high')
   // into the first group of "Recommended" only, after Google's
@@ -105,7 +105,7 @@ test("injectCatalogue adds magpie entries after Google's and leaves Google's as 
 
 test("magpie's entries take placeholder enums Google doesn't use, one each", () => {
   const { catalogue } = injectCatalogue(googleCatalogue(), groupsFor(MODELS), pool())
-  const numbers = Object.values(catalogue.models).filter(e => e.tagTitle === 'magpie').map(numberOf)
+  const numbers = Object.values(catalogue.models).filter(e => e.tagTitle === 'extra').map(numberOf)
   assert.ok(numbers.every(n => n >= BAND.from && n <= BAND.to && n !== 1200))
   assert.equal(new Set(numbers).size, numbers.length)
 })
@@ -114,41 +114,41 @@ test('an entry keeps its placeholder across restarts, and moves only off one Goo
   const file = path.join(tmp(), 'placeholders.json')
   const first = injectCatalogue(googleCatalogue(), groupsFor(MODELS), new PlaceholderPool(file)).catalogue
   const again = injectCatalogue(googleCatalogue(), groupsFor([...MODELS].reverse()), new PlaceholderPool(file)).catalogue
-  for (const id of Object.keys(first.models).filter(id => id.startsWith('magpie-'))) assert.equal(again.models[id].model, first.models[id].model)
-  const taken = first.models['magpie-deepseek-deepseek-v4-pro'].model
+  for (const id of Object.keys(first.models).filter(id => id.startsWith('extra-'))) assert.equal(again.models[id].model, first.models[id].model)
+  const taken = first.models['extra-deepseek-deepseek-v4-pro'].model
   const later = googleCatalogue()
   later.models['gemini-new'] = { model: taken }
   const moved = injectCatalogue(later, groupsFor(MODELS), new PlaceholderPool(file)).catalogue
-  assert.notEqual(moved.models['magpie-deepseek-deepseek-v4-pro'].model, taken)
+  assert.notEqual(moved.models['extra-deepseek-deepseek-v4-pro'].model, taken)
   assert.equal(moved.models['gemini-new'].model, taken)
-  assert.equal(moved.models['magpie-acme-gpt-6.2-sol-low'].model, first.models['magpie-acme-gpt-6.2-sol-low'].model)
+  assert.equal(moved.models['extra-acme-gpt-6.2-sol-low'].model, first.models['extra-acme-gpt-6.2-sol-low'].model)
 })
 
 test('PlaceholderPool takes over the bindings of the older slots.json', () => {
   const dir = tmp()
-  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ 'magpie-acme-gpt-6.2-sol-xhigh': 1220, 'magpie-gone': 1201 }))
+  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ 'extra-acme-gpt-6.2-sol-xhigh': 1220, 'extra-gone': 1201 }))
   const p = new PlaceholderPool(path.join(dir, 'placeholders.json'), { legacy: path.join(dir, 'slots.json') })
-  assert.equal(p.bind(['magpie-acme-gpt-6.2-sol-xhigh']).get('magpie-acme-gpt-6.2-sol-xhigh'), 1220, 'a saved Orchestrator setting still names the same entry')
+  assert.equal(p.bind(['extra-acme-gpt-6.2-sol-xhigh']).get('extra-acme-gpt-6.2-sol-xhigh'), 1220, 'a saved Orchestrator setting still names the same entry')
   const saved = JSON.parse(fs.readFileSync(path.join(dir, 'placeholders.json'), 'utf8'))
   assert.equal(saved.v, 1)
-  assert.equal(saved.bindings['magpie-gone'].n, 1201, 'an id not shown now keeps its number for when it comes back')
-  assert.ok(![1220, 1201].includes(p.bind(['magpie-new']).get('magpie-new')))
+  assert.equal(saved.bindings['extra-gone'].n, 1201, 'an id not shown now keeps its number for when it comes back')
+  assert.ok(![1220, 1201].includes(p.bind(['extra-new']).get('extra-new')))
   // once placeholders.json exists, slots.json is not read again
-  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ 'magpie-acme-gpt-6.2-sol-xhigh': 1300 }))
+  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ 'extra-acme-gpt-6.2-sol-xhigh': 1300 }))
   const reopened = new PlaceholderPool(path.join(dir, 'placeholders.json'), { legacy: path.join(dir, 'slots.json') })
-  assert.equal(reopened.bind(['magpie-acme-gpt-6.2-sol-xhigh']).get('magpie-acme-gpt-6.2-sol-xhigh'), 1220)
+  assert.equal(reopened.bind(['extra-acme-gpt-6.2-sol-xhigh']).get('extra-acme-gpt-6.2-sol-xhigh'), 1220)
 })
 
 test('PlaceholderPool starts each new id at a number of its own, and reuses the stalest when full', () => {
-  const a = new PlaceholderPool(undefined).bind(['magpie-a', 'magpie-b', 'magpie-c'])
+  const a = new PlaceholderPool(undefined).bind(['extra-a', 'extra-b', 'extra-c'])
   assert.equal(new Set(a.values()).size, 3)
-  assert.equal(new PlaceholderPool(undefined).bind(['magpie-b']).get('magpie-b'), a.get('magpie-b'), 'not the next free one after the others')
+  assert.equal(new PlaceholderPool(undefined).bind(['extra-b']).get('extra-b'), a.get('extra-b'), 'not the next free one after the others')
   const full = new PlaceholderPool(undefined)
-  full.bind(Array.from({ length: BAND.to - BAND.from + 1 }, (_, i) => `magpie-${i}`))
-  full.bindings['magpie-0'].seen = '2000-01-01'
-  const reused = full.bind(['magpie-extra']).get('magpie-extra')
+  full.bind(Array.from({ length: BAND.to - BAND.from + 1 }, (_, i) => `extra-${i}`))
+  full.bindings['extra-0'].seen = '2000-01-01'
+  const reused = full.bind(['extra-extra']).get('extra-extra')
   assert.ok(Number.isInteger(reused))
-  assert.equal('magpie-0' in full.bindings, false, 'the binding seen longest ago made way')
+  assert.equal('extra-0' in full.bindings, false, 'the binding seen longest ago made way')
 })
 
 test('injectCatalogue skips what has no placeholder left', () => {
@@ -161,15 +161,15 @@ test('injectCatalogue skips what has no placeholder left', () => {
 
 test('injectCatalogue stops at maxEntries, whole models at a time', () => {
   const { added, skipped } = injectCatalogue(googleCatalogue(), groupsFor(MODELS), pool(), { maxEntries: 2 })
-  assert.deepEqual(added, ['magpie-deepseek-deepseek-v4-pro'])
+  assert.deepEqual(added, ['extra-deepseek-deepseek-v4-pro'])
   assert.deepEqual(skipped, [{ ref: 'acme/gpt-6.2-sol', why: 'maxEntries' }])
 })
 
 test('injectCatalogue never shadows an id Google uses', () => {
   const google = googleCatalogue()
-  google.models['magpie-deepseek-deepseek-v4-pro'] = { displayName: 'Google’s own', model: 'MODEL_PLACEHOLDER_M50' }
+  google.models['extra-deepseek-deepseek-v4-pro'] = { displayName: 'Google’s own', model: 'MODEL_PLACEHOLDER_M50' }
   const { catalogue, skipped } = injectCatalogue(google, groupsFor(MODELS), pool())
-  assert.equal(catalogue.models['magpie-deepseek-deepseek-v4-pro'].displayName, 'Google’s own')
+  assert.equal(catalogue.models['extra-deepseek-deepseek-v4-pro'].displayName, 'Google’s own')
   assert.deepEqual(skipped, [{ ref: 'deepseek/deepseek-v4-pro', why: 'clash' }])
 })
 
@@ -213,7 +213,7 @@ test('injectRoles: executors only, off, and a response without the flag', () => 
   const families = groupsFor(MODELS)
   const executorsOnly = JSON.parse(injectRoles(experiments(), families, 'executors').response.flags[1].stringValue)
   assert.deepEqual(executorsOnly.orchestrators, ['gemini-4-neon', 'claude-opus-5-5'])
-  assert.ok(executorsOnly.executors.includes('magpie-acme-gpt-6.2-sol'))
+  assert.ok(executorsOnly.executors.includes('extra-acme-gpt-6.2-sol'))
   const off = experiments()
   assert.equal(injectRoles(off, families, 'off').response, off)
   const none = { flags: [{ name: 'other', boolValue: true }] }

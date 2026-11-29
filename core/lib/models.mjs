@@ -2,7 +2,7 @@
 // per reasoning level, each variant one entry of Antigravity's model picker.
 import { createHash } from 'node:crypto'
 
-export const ID_PREFIX = 'magpie-'
+export const ID_PREFIX = 'extra-'
 const DEFAULT_CONTEXT = 200000
 const DEFAULT_OUTPUT = 32768
 // Smaller windows are speech, embedding or image models, not ones an agent can run on.
@@ -57,11 +57,11 @@ export function groupsFor(models) {
     if (!m || seen.has(m.id)) continue
     if (m.context && m.context < MIN_CONTEXT) continue
     seen.add(m.id)
-    const provider = m.id.includes('/') ? m.id.slice(0, m.id.indexOf('/')) : 'magpie'
+    const provider = m.id.includes('/') ? m.id.slice(0, m.id.indexOf('/')) : ''
     families.push({
       ref: m.id,
       // magpie's label names the provider already ("Grok 4.7 · Acme's API")
-      label: m.name.includes(' · ') ? m.name : `${m.name} · ${provider}`,
+      label: m.name.includes(' · ') || !provider ? m.name : `${m.name} · ${provider}`,
       context: m.context || DEFAULT_CONTEXT,
       output: m.output || DEFAULT_OUTPUT,
       images: m.images,

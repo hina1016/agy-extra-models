@@ -10,7 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { NAME, VERSION, HEALTH_PATH, EXIT_PATH, HANDOVER_PATH, stateFile, dataDir, readJSON, writeJSON, optionsOf, connected } from './paths.mjs'
+import { NAME, MAGPIE_NAME, VERSION, HEALTH_PATH, EXIT_PATH, HANDOVER_PATH, stateFile, dataDir, readJSON, writeJSON, optionsOf, connected } from './paths.mjs'
 import { waitingSuccessor } from './handover.mjs'
 import { blockFor, profilesFor, allProfiles, applyBlock } from './shell.mjs'
 
@@ -22,7 +22,7 @@ async function health(port) {
     const response = await fetch(`http://127.0.0.1:${port}${HEALTH_PATH}`, { signal: AbortSignal.timeout(1500) })
     if (!response.ok) return { other: true }
     const body = await response.json().catch(() => undefined)
-    return body?.name === NAME ? body : { other: true }
+    return body?.name === NAME ? body : { other: true, name: body?.name }
   } catch {
     return undefined
   }
@@ -94,7 +94,9 @@ export function startSupervisor({
   async function ensureDaemon() {
     const now = await health(options.port)
     if (now?.other) {
-      log('error', `port ${options.port} is used by another program; set "port" in the plugin's options`)
+      log('error', now.name === MAGPIE_NAME
+        ? `port ${options.port} is held by ${MAGPIE_NAME}'s endpoint: switch its row off in magpie first, the two can't run at once`
+        : `port ${options.port} is used by another program; set another port in ${NAME}'s config`)
       return
     }
     if (now && now.version === VERSION && now.optionsKey === JSON.stringify(options)) return
@@ -149,7 +151,7 @@ export function startSupervisor({
     const on = gatewayModeFiles(home).filter(f => readJSON(f, {})?.gateway?.enabled === true)
     const key = on.join(',')
     if (key && key !== warned) {
-      log('warn', `Antigravity is on a gateway (gateway.enabled in ${key}): it then asks Google for nothing, so its own models and ${NAME}'s are not listed. Switch the Antigravity row off on magpie's Agents page.`)
+      log('warn', `Antigravity is on a gateway (gateway.enabled in ${key}): it then asks Google for nothing, so its own models and ${NAME}'s are not listed. Turn Antigravity's gateway off (in magpie, that is its built-in Antigravity row).`)
     }
     warned = key
   }

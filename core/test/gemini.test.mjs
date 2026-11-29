@@ -67,8 +67,8 @@ test('sseEvent wraps a chunk as Cloud Code streams it', () => {
 })
 
 test('errorMessage reads a JSON error and keeps it short', () => {
-  assert.equal(errorMessage(429, '{"error":{"message":"quota used up"}}'), 'magpie answered 429: quota used up')
-  assert.equal(errorMessage(502, ''), 'magpie answered 502')
+  assert.equal(errorMessage(429, '{"error":{"message":"quota used up"}}'), 'the endpoint answered 429: quota used up')
+  assert.equal(errorMessage(502, ''), 'the endpoint answered 502')
   assert.ok(errorMessage(500, 'x'.repeat(2000)).length < 700)
   assert.deepEqual(JSON.parse(cloudCodeError(400, 'nope')), { error: { code: 400, message: 'nope', status: 'FAILED_PRECONDITION' } })
 })

@@ -127,7 +127,7 @@ export function createProxy({ stateFile, dataDir, options: rawOptions = {}, log 
       const result = injectCatalogue(catalogue, groups, pool, { apiProvider: options.apiProvider, maxEntries: options.maxEntries })
       stats.catalogues++
       const left = result.skipped.length ? `, ${result.skipped.length} left out (${[...new Set(result.skipped.map(s => s.why))].join(', ')})` : ''
-      logChange('catalogue', 'info', `catalogue: ${Object.keys(catalogue.models).length} Google entries, ${result.added.length} magpie entries added${left}`)
+      logChange('catalogue', 'info', `catalogue: ${Object.keys(catalogue.models).length} Google entries, ${result.added.length} extra entries added${left}`)
       return JSON.stringify(result.catalogue)
     } catch (error) {
       log('error', `catalogue passed on unchanged: ${error.message}`)
@@ -152,7 +152,7 @@ export function createProxy({ stateFile, dataDir, options: rawOptions = {}, log 
     if (result.response === response) return undefined
     // Without this, the next flag poll goes to AICode and takes magpie's entries away.
     const kept = keepMendelOnCloudCode(result.response)
-    logChange('roles', 'info', `Orchestrator roles: ${result.added} magpie entries offered as ${options.orchestrator === 'both' ? 'orchestrator and executor' : 'executor'}` +
+    logChange('roles', 'info', `Orchestrator roles: ${result.added} extra entries offered as ${options.orchestrator === 'both' ? 'orchestrator and executor' : 'executor'}` +
       (kept.changed ? `; ${AICODE_MENDEL_FLAG} kept false, so flag polls stay on Cloud Code` : ''))
     return JSON.stringify(kept.response)
   }
@@ -202,7 +202,7 @@ export function createProxy({ stateFile, dataDir, options: rawOptions = {}, log 
   async function serveMagpie(res, envelope, variant, stream, state) {
     const label = `${envelope.requestType || 'request'} ${envelope.model} → ${variant.ref}${variant.effort ? ' @' + variant.effort : ''}`
     if (!connected(state)) {
-      sendError(res, 400, `${variant.ref} is a magpie model, and ${NAME} is switched off in magpie. Pick another model.`)
+      sendError(res, 400, `${variant.ref} comes from your endpoint, and ${NAME} is switched off. Pick another model.`)
       return
     }
     const request = envelope.request
@@ -218,8 +218,9 @@ export function createProxy({ stateFile, dataDir, options: rawOptions = {}, log 
       authorization: `Bearer ${state.gatewayKey}`,
       'user-agent': `${NAME}/${VERSION}`,
     }
-    // One conversation stays with the account that answered it while its cache is warm.
-    if (typeof request.sessionId === 'string' && request.sessionId) headers['x-magpie-session'] = `agy-${request.sessionId}`
+    // One conversation stays with the account that answered it while its cache is warm,
+    // for an endpoint that takes such a header (magpie's is x-magpie-session).
+    if (typeof request.sessionId === 'string' && request.sessionId && typeof state.sessionHeader === 'string' && state.sessionHeader) headers[state.sessionHeader] = `agy-${request.sessionId}`
     const controller = new AbortController()
     let finished = false
     res.on('close', () => {
@@ -231,8 +232,8 @@ export function createProxy({ stateFile, dataDir, options: rawOptions = {}, log 
       response = await send(url, { method: 'POST', headers, body: Buffer.from(JSON.stringify(body)), signal: controller.signal })
     } catch (error) {
       if (controller.signal.aborted) return
-      log('warn', `${label}: magpie unreachable (${causeOf(error)})`)
-      sendError(res, 400, `magpie is not reachable at ${state.gatewayUrl} (${causeOf(error)}). Is magpie running?`)
+      log('warn', `${label}: endpoint unreachable (${causeOf(error)})`)
+      sendError(res, 400, `Your endpoint is not reachable at ${state.gatewayUrl} (${causeOf(error)}).`)
       return
     }
     if (response.status !== 200) {
@@ -248,7 +249,7 @@ export function createProxy({ stateFile, dataDir, options: rawOptions = {}, log 
     if (!stream) {
       const json = await response.json().catch(() => undefined)
       if (!json || typeof json !== 'object') {
-        sendError(res, 502, `${variant.ref}: magpie's reply is not JSON`)
+        sendError(res, 502, `${variant.ref}: the endpoint's reply is not JSON`)
         return
       }
       vault.hide(partsOf(json))
@@ -357,10 +358,10 @@ export function createProxy({ stateFile, dataDir, options: rawOptions = {}, log 
           return
         }
         if (!connected(state)) {
-          sendError(res, 400, `${model} is a magpie model, and ${NAME} is switched off in magpie. Pick another model.`)
+          sendError(res, 400, `${model} comes from your endpoint, and ${NAME} is switched off. Pick another model.`)
           return
         }
-        sendError(res, 400, `magpie no longer offers ${model}. Pick another model.`)
+        sendError(res, 400, `${model} is no longer set up in ${NAME}. Pick another model.`)
         return
       }
       // Which of Google's models each turn went to, so a run's roles can be traced

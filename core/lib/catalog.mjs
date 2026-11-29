@@ -38,8 +38,8 @@ function describe(family, variant, n, apiProvider) {
     recommended: true,
     // magpie keeps its own allowances; Google's quota has nothing to say of these
     quotaInfo: { remainingFraction: 1 },
-    tagTitle: 'magpie',
-    tagDescription: `magpie · ${family.ref}`,
+    tagTitle: 'extra',
+    tagDescription: `extra · ${family.ref}`,
   }
 }
 

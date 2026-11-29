@@ -135,9 +135,9 @@ test('the catalogue keeps every Google entry and gains magpie entries', async ()
   assert.equal(response.status, 200)
   const catalogue = await response.json()
   for (const [id, entry] of Object.entries(CATALOGUE.models)) assert.deepEqual(catalogue.models[id], entry)
-  const ids = Object.keys(catalogue.models).filter(id => id.startsWith('magpie-'))
-  assert.deepEqual(ids.sort(), ['magpie-acme-broken-model', 'magpie-acme-gpt-6.2-sol-high', 'magpie-acme-gpt-6.2-sol-low', 'magpie-deepseek-v4-pro'])
-  assert.equal(catalogue.models['magpie-acme-gpt-6.2-sol-high'].apiProvider, 'API_PROVIDER_OPENAI_RESPONSES_VERTEX')
+  const ids = Object.keys(catalogue.models).filter(id => id.startsWith('extra-'))
+  assert.deepEqual(ids.sort(), ['extra-acme-broken-model', 'extra-acme-gpt-6.2-sol-high', 'extra-acme-gpt-6.2-sol-low', 'extra-deepseek-v4-pro'])
+  assert.equal(catalogue.models['extra-acme-gpt-6.2-sol-high'].apiProvider, 'API_PROVIDER_OPENAI_RESPONSES_VERTEX')
   assert.equal(catalogue.agentModelSorts[0].groups[0].modelIds.length, 6)
   const asked = google.at(-1)
   assert.equal(asked.path, '/v1internal:fetchAvailableModels')
@@ -152,7 +152,7 @@ test("magpie's models join the Orchestrator roles Google's experiments name", as
   const roles = JSON.parse(body.flags[1].stringValue)
   assert.equal(roles.orchestrators[0], 'gemini-4-neon')
   assert.equal(roles.executors[0], 'gemini-4-hydrogen')
-  for (const id of ['magpie-acme-gpt-6.2-sol', 'magpie-deepseek-v4-pro']) {
+  for (const id of ['extra-acme-gpt-6.2-sol', 'extra-deepseek-v4-pro']) {
     assert.ok(roles.orchestrators.includes(id), id)
     assert.ok(roles.executors.includes(id), id)
   }
@@ -162,7 +162,7 @@ test("magpie's models join the Orchestrator roles Google's experiments name", as
 
 test('a magpie model is served by magpie, without the Google token or Cloud Code fields', async () => {
   const before = google.length
-  const response = await post('/v1internal:streamGenerateContent?alt=sse', envelope('magpie-acme-gpt-6.2-sol-high'))
+  const response = await post('/v1internal:streamGenerateContent?alt=sse', envelope('extra-acme-gpt-6.2-sol-high'))
   assert.equal(response.status, 200)
   const chunks = events(await response.text())
   assert.equal(chunks.length, 2)
@@ -173,10 +173,22 @@ test('a magpie model is served by magpie, without the Google token or Cloud Code
   const asked = magpie.at(-1)
   assert.equal(asked.path, '/v1beta/models/acme/gpt-6.2-sol:streamGenerateContent?alt=sse')
   assert.equal(asked.headers.authorization, 'Bearer agent-key')
-  assert.equal(asked.headers['x-magpie-session'], 'agy--42')
+  assert.equal(asked.headers['x-magpie-session'], undefined, 'no session header for an endpoint that takes none')
   assert.deepEqual(Object.keys(asked.body).sort(), ['contents', 'generationConfig'])
   assert.deepEqual(asked.body.generationConfig, { maxOutputTokens: 100, thinkingConfig: { thinkingLevel: 'high', includeThoughts: true } })
   assert.equal(google.length, before, 'nothing went to Google')
+})
+
+test('the session header goes only to an endpoint that takes one', async () => {
+  writeState({ enabled: true, gatewayUrl: magpieUrl, gatewayKey: 'agent-key', models: MODELS, sessionHeader: 'x-magpie-session' })
+  try {
+    const response = await post('/v1internal:streamGenerateContent?alt=sse', envelope('extra-acme-gpt-6.2-sol-high'))
+    assert.equal(response.status, 200)
+    await response.text()
+    assert.equal(magpie.at(-1).headers['x-magpie-session'], 'agy--42')
+  } finally {
+    writeState({ enabled: true, gatewayUrl: magpieUrl, gatewayKey: 'agent-key', models: MODELS })
+  }
 })
 
 test('the history sent back to magpie carries magpie its signature again', async () => {
@@ -187,7 +199,7 @@ test('the history sent back to magpie carries magpie its signature again', async
       { role: 'user', parts: [{ functionResponse: { id: 'c1', name: 'view_file', response: { output: 'x' } } }] },
     ],
   }
-  const response = await post('/v1internal:streamGenerateContent?alt=sse', envelope('magpie-acme-gpt-6.2-sol-low', request))
+  const response = await post('/v1internal:streamGenerateContent?alt=sse', envelope('extra-acme-gpt-6.2-sol-low', request))
   await response.text()
   const asked = magpie.at(-1)
   assert.equal(asked.body.contents[1].parts[0].thoughtSignature, 'REAL-SIG')
@@ -195,7 +207,7 @@ test('the history sent back to magpie carries magpie its signature again', async
 })
 
 test('a model without levels runs at its own default, unasked', async () => {
-  const response = await post('/v1internal:generateContent', envelope('magpie-deepseek-v4-pro'))
+  const response = await post('/v1internal:generateContent', envelope('extra-deepseek-v4-pro'))
   assert.equal(response.status, 200)
   const body = await response.json()
   assert.equal(body.response.candidates[0].content.parts[0].text, 'whole')
@@ -215,27 +227,27 @@ test("Google's own models go to Google as they came", async () => {
 })
 
 test("magpie's refusal reaches the language server as a status it doesn't retry", async () => {
-  const response = await post('/v1internal:streamGenerateContent?alt=sse', envelope('magpie-acme-broken-model'))
+  const response = await post('/v1internal:streamGenerateContent?alt=sse', envelope('extra-acme-broken-model'))
   assert.equal(response.status, 400)
   const body = await response.json()
   assert.equal(body.error.status, 'FAILED_PRECONDITION')
-  assert.match(body.error.message, /acme\/broken-model: magpie answered 429: every account is used up/)
+  assert.match(body.error.message, /acme\/broken-model: the endpoint answered 429: every account is used up/)
 })
 
 test('other Cloud Code calls pass through', async () => {
   const response = await post('/v1internal:loadCodeAssist', { metadata: {} })
   assert.deepEqual(await response.json(), { ok: 'google' })
   const health = await (await fetch(base + '/__agy-native/health')).json()
-  assert.equal(health.name, 'magpie-agy-native')
+  assert.equal(health.name, 'agy-extra-models')
   assert.equal(health.connected, true)
   assert.equal(health.models, 3)
 })
 
 test('an entry magpie no longer offers is refused, not sent to Google', async () => {
   const before = google.length
-  const response = await post('/v1internal:streamGenerateContent?alt=sse', envelope('magpie-gone-model'))
+  const response = await post('/v1internal:streamGenerateContent?alt=sse', envelope('extra-gone-model'))
   assert.equal(response.status, 400)
-  assert.match((await response.json()).error.message, /no longer offers/)
+  assert.match((await response.json()).error.message, /no longer set up/)
   assert.equal(google.length, before)
 })
 
@@ -245,9 +257,9 @@ test('switched off in magpie: the catalogue is Google’s alone, and magpie entr
     const catalogue = await (await post('/v1internal:fetchAvailableModels', {})).json()
     assert.deepEqual(catalogue, CATALOGUE)
     assert.deepEqual(await (await post('/v1internal:listExperiments', {})).json(), EXPERIMENTS)
-    const response = await post('/v1internal:streamGenerateContent?alt=sse', envelope('magpie-deepseek-v4-pro'))
+    const response = await post('/v1internal:streamGenerateContent?alt=sse', envelope('extra-deepseek-v4-pro'))
     assert.equal(response.status, 400)
-    assert.match((await response.json()).error.message, /switched off in magpie/)
+    assert.match((await response.json()).error.message, /is switched off/)
   } finally {
     writeState({ enabled: true, gatewayUrl: magpieUrl, gatewayKey: 'agent-key', models: MODELS })
   }
@@ -256,9 +268,9 @@ test('switched off in magpie: the catalogue is Google’s alone, and magpie entr
 test('magpie down: a clear error, Google still reachable', async () => {
   writeState({ enabled: true, gatewayUrl: 'http://127.0.0.1:9', gatewayKey: 'k', models: MODELS })
   try {
-    const response = await post('/v1internal:streamGenerateContent?alt=sse', envelope('magpie-deepseek-v4-pro'))
+    const response = await post('/v1internal:streamGenerateContent?alt=sse', envelope('extra-deepseek-v4-pro'))
     assert.equal(response.status, 400)
-    assert.match((await response.json()).error.message, /magpie is not reachable/)
+    assert.match((await response.json()).error.message, /endpoint is not reachable/)
     const google = await post('/v1internal:loadCodeAssist', {})
     assert.equal(google.status, 200)
   } finally {
