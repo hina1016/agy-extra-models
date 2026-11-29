@@ -120,6 +120,15 @@ test('a refused level, levels that change nothing and missing thoughts each warn
   assert.equal(skipped.results.levels.status, 'skip')
 })
 
+test('every level is tried, so a refused one in the middle is found too', async () => {
+  const report = await run({ refuse: 'medium' }, { levels: ['low', 'medium', 'high'] })
+  assert.equal(report.results.levels.status, 'warn')
+  assert.deepEqual(report.results.levels.refused.map(r => r.level), ['medium'])
+  assert.deepEqual(report.results.levels.answered, ['low', 'high'])
+  assert.deepEqual([report.results.levels.low.level, report.results.levels.high.level], ['low', 'high'])
+  assert.deepEqual(seen.map(s => s.body?.generationConfig?.thinkingConfig?.thinkingLevel).filter(Boolean), ['low', 'medium', 'high'], 'one puzzle per level')
+})
+
 test('the doctor command speaks the language of LANG, hides the key, and exits 1 on a hard fail', async () => {
   const say = env => {
     const lines = []

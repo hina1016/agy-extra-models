@@ -2,7 +2,7 @@
 
 简体中文 | [English](README.en.md)
 
-> **开发中。** 核心代码来自 [magpie-agy-native](https://github.com/hina1016/magpie-agy-native)，在那边已经实际运行；独立版自己的部分里，兼容性检查（`doctor`）已经能用，配置向导和开机自启还没写。下面写的是做完以后的样子，标了“规划中”的部分还不能用。
+> **开发中。** 核心代码来自 [magpie-agy-native](https://github.com/hina1016/magpie-agy-native)，在那边已经实际运行。独立版自己的部分（配置向导、开机自启、兼容性检查）都已写好，并对着一个模拟网关跑通了：key 存进钥匙串、看护进程由 launchd 拉起、换 key 和升级时端点无缝交接、卸载后不留东西。还没在真实网关上配合 Antigravity 和 agy 做完整验收，也还没发布到 npm。标了“规划中”的部分还不能用。
 
 `agy-extra-models` 把你自备端点上的模型追加进 Antigravity 自带的模型列表，桌面 App 和终端里的 `agy` 都适用。它是 magpie-agy-native 的独立版，不需要 magpie。
 
@@ -33,17 +33,46 @@
 
 如果你介意 Google 能看出你的客户端和原版不同，就不适合用它，具体差异也在[需要注意什么](#需要注意什么)里。
 
-## 如何快速开始（规划中）
+## 如何快速开始
 
-前提：macOS，已安装 Antigravity，并有一个 Gemini 格式的端点。
+前提：macOS，Node.js 20 或更新的版本，已安装 Antigravity，并有一个 Gemini 格式的端点。
 
-1. 安装 `agy-extra-models`（发布方式待定：npm 包或单文件可执行）。
-2. 运行 `agy-extra-models setup`：填端点地址和 key，再勾选要加的模型。key 存进 macOS 钥匙串，不写进文件。
-3. 向导先检查端点是否符合要求，再写好配置、装好开机自启的看护进程。
-4. 重启 Antigravity；用 `agy` 的话，新开一个终端。
-5. 打开 Antigravity 的模型选择器，Google 模型后面就是你的模型。在终端里，可以用 `agy models` 查看列表。
+1. 安装 `agy-extra-models`。还没发布到 npm，现在先从仓库装：克隆下来，在目录里运行 `npm install -g .`。
+2. 运行 `agy-extra-models setup`：填端点地址和 key，再从端点的模型列表里选要加的模型。key 存进 macOS 钥匙串，不写进文件。
+3. 端点没报的数值（窗口、最大输出、档位）会问你，并给出 [models.dev](https://models.dev) 的公开数据，回车即采用。
+4. 每个模型先检查一遍（见[兼容性检查](#兼容性检查)），通过了才加进去。然后向导写好配置，装好开机自启的看护进程，等本地端点起来。
+5. 重启 Antigravity；用 `agy` 的话，新开一个终端。打开模型选择器，Google 模型后面就是你的模型。在终端里，可以用 `agy models` 查看列表。
 
-**加端点或模型**：`agy-extra-models add`。**重新检查端点**：`agy-extra-models doctor`。
+| 命令 | 做什么 |
+| --- | --- |
+| `agy-extra-models setup` | 填端点和 key，选模型；再运行一次可以换 key |
+| `agy-extra-models add` | 再加几个模型 |
+| `agy-extra-models remove <模型 id>` | 删掉模型 |
+| `agy-extra-models on`、`off` | 打开、关掉。关掉后开机不再启动，shell 配置里的那段代码也会删掉 |
+| `agy-extra-models status` | 看配置、key、看护进程、本地端点和 shell 配置现在的状态，以及最近的问题 |
+| `agy-extra-models doctor` | 只检查，不改配置 |
+| `agy-extra-models uninstall` | 关掉，删掉钥匙串里的 key，再问你要不要删数据目录 |
+
+## 配置
+
+配置在 `~/.config/agy-extra-models/config.json`，`setup`、`add`、`remove` 都改的是它。也可以直接编辑，保存后看护进程会自己读取；改了模型要重启 Antigravity 才生效。key 不在这个文件里，在钥匙串里名为 `agy-extra-models` 的项目中。
+
+| 字段 | 说明 |
+| --- | --- |
+| `endpoint` | 端点地址，`/v1beta` 前面那部分 |
+| `models` | 模型列表。每个模型有 `id`、`name`、`context`（窗口）、`output`（最大输出）、`levels`（档位）、`images`（是否接受图片）；`from` 记着每个数值的来源（`endpoint`、`models.dev`、`you`），`checked` 是检查通过的时间 |
+| `on` | 开关 |
+| `port` | 本地端点的端口，默认 47390 |
+| `shell` | 写进哪些 shell：`all`（默认，终端里的 agy 也生效）、`app`（只给 Antigravity 的 App）、`off`（不写，自己设置 `CLOUD_CODE_URL`） |
+| `orchestrator` | 你的模型担任哪些 Orchestrator 角色：`both`（默认）、`executors`（只当执行模型）、`off` |
+
+一般用不到的还有这几个：
+
+- `upstream`：Google Cloud Code 的地址。
+- `proxy`：连接 Google 时用的 HTTP 代理；不设的话，用运行 `setup` 或 `on` 时 shell 里的 `HTTPS_PROXY`。
+- `maxEntries`：最多追加多少个条目，每个档位算一个。
+- `apiProvider`：追加的条目声明的 apiProvider；改成 Google 系的值，会重新受 256K 上限约束。
+- `sessionHeader`：一个请求头的名字。设了以后，发给端点的请求会带上它，值是会话 id，网关可以据此把同一个会话留在同一个账号上，缓存更容易命中。
 
 ## 功能
 
@@ -57,7 +86,7 @@
 
 ### 兼容性检查
 
-`agy-extra-models doctor` 给端点发几个很小的请求，看它的模型能不能加进 Antigravity，会花一点额度。请求的写法和本地端点实际发出去的一样。以后 `setup` 添加模型时会自动跑一遍；运行中也按同样几条检查回包（规划中）。
+`agy-extra-models doctor` 给端点发几个很小的请求，看它的模型能不能加进 Antigravity，会花一点额度。请求的写法和本地端点实际发出去的一样，每个档位各试一次。`setup` 和 `add` 添加模型时会自动跑一遍；运行中也按同样几条检查回包（规划中）。
 
 ```sh
 agy-extra-models doctor --endpoint <地址> --model <模型> --key-file <只存着 key 的文件>
@@ -82,6 +111,7 @@ agy-extra-models doctor --endpoint <地址> --model <模型> --key-file <只存�
 - **不能和 magpie-agy-native 同时开**：两者用同一个本地端口和同一段 shell 配置，二选一。
 - **会改 shell 配置**：打开时会在登录 shell 的配置文件（zsh 是 `~/.zshrc`）里写入一段带标记的代码，只在本地端点在线时导出 `CLOUD_CODE_URL`；第一次修改前先备份原文件，关掉时删掉这段代码。
 - **改动要重启才生效**：开关、调整模型之后，都要重启 Antigravity；`agy` 要新开终端。
+- **开机自启的看护进程**：`setup` 在 `~/Library/LaunchAgents` 里装一个 LaunchAgent，登录时启动看护进程，由它拉起本地端点。macOS 会把它列在“系统设置 > 通用 > 登录项与扩展”的后台项目里；在那里关掉的话，它就不会随登录启动。换 key 或升级本项目之后，本地端点会交接给新的一个，正在进行的请求不会被打断。
 - **本地端点承载 Antigravity 的全部 Google 流量**：所有请求都经过 `127.0.0.1:47390`。端点退出后，看护进程会把它重新拉起；端点不在的那段时间，已经开着的 Antigravity 连不上 Google，重启 Antigravity 就能恢复直连。
 - **Orchestrator 的取舍**：为了让你的模型留在 Orchestrator 的候选名单里，本项目把实验开关 `use-aicode-mendel` 改为 false，让开关刷新继续走 Cloud Code。Google 能看到这个差异。
 - **账号风险**：发给 Google 的请求都由 Antigravity 自己发出，端点原样转发，除了上一条的开关。但在同一个会话里混用模型时，Google 会看到不是它的模型生成的回合（见[隐私](#隐私)）。所以仍不能保证不被识别或限制。是否使用、是否符合服务条款，请自行判断。
@@ -97,20 +127,20 @@ agy-extra-models doctor --endpoint <地址> --model <模型> --key-file <只存�
 - 同一个会话里切回 Google 模型时，整段历史（包括你的模型的回合）都会发给 Google。
 - Antigravity 的安全检查（Gemini Flash Lite）会发送最近几步操作的摘录；长会话的检查点摘要也由它生成。
 
-**本地保存的东西**：key 只在 macOS 钥匙串里；配置、端点日志（不记请求头和内容）、占位编号、推理签名和 shell 配置的备份放在本项目的数据目录里（路径待定）。
+**本地保存的东西**：key 只在 macOS 钥匙串里，看护进程启动时读出来，经环境变量交给本地端点，不经过任何文件。配置、端点日志（不记请求头和内容）、占位编号、推理签名、models.dev 数据的缓存和 shell 配置的备份放在 `~/.config/agy-extra-models/` 里。
 
 **只在本机**：端点只监听 `127.0.0.1`，也只接受本机 Antigravity 和 agy 的请求。Host 不是 `127.0.0.1` 或 `localhost` 的请求会被拒绝，带 `Origin` 或 `Sec-Fetch-Site` 的请求（浏览器发出的）也会被拒绝，所以网页没法借它调用你端点上的模型。管理接口还需要本地令牌。
 
 ## 和 magpie-agy-native 的关系
 
-- 本项目从 magpie-agy-native 的核心（本地端点、看护进程和它们的测试）起步，放在 `core/`，并在这里独立发展：独立版需要的改动直接改 `core/`，不回头改父项目。
+- 本项目从 magpie-agy-native 的核心（本地端点、看护进程和它们的测试）起步，放在 `core/`，并在这里独立发展：独立版需要的改动直接改 `core/`，不回头改父项目。那边由 magpie 的插件宿主运行看护进程，这里由 launchd 运行（`src/runner.mjs`）。
 - 父项目之后的更新用 `npm run sync-core` 合并进来。`core/SOURCE.json` 记着上次合并到父项目的哪个 commit，以它为基线三方合并：只有一边改过的文件取那一边，两边都改过的用 `git merge-file` 合并；有冲突时文件里会留下 git 的冲突标记，解决之后才能再同步。
 - 只读父项目已经提交的内容，所以先在父项目提交，再同步。
 
 ```sh
 npm run sync-core     # 把 magpie-agy-native 的更新合并进 core/
 npm run check-core    # 只看同步会做什么，不改文件
-npm test              # 跑核心和同步脚本的测试
+npm test              # 跑核心和独立版自己的测试
 ```
 
 ## 许可证

@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | English
 
-> **Work in progress.** The core comes from [magpie-agy-native](https://github.com/hina1016/magpie-agy-native), where it already runs; of the parts of its own, the compatibility checks (`doctor`) work, while the setup wizard and starting at login aren't written yet. What follows describes it as it will be; the parts marked "planned" don't work yet.
+> **Work in progress.** The core comes from [magpie-agy-native](https://github.com/hina1016/magpie-agy-native), where it already runs. The parts of its own (the setup wizard, starting at login, the compatibility checks) are written and have run against a stand-in gateway: the key goes into the keychain, launchd starts the supervisor, the endpoint hands over without a break after a new key or an update, and uninstalling leaves nothing behind. It hasn't yet been checked end to end with Antigravity and agy on a real gateway, and it isn't on npm yet. The parts marked "planned" don't work yet.
 
 `agy-extra-models` adds the models on an endpoint you bring to Antigravity's own model list, in the desktop app and in `agy` in the terminal. It is magpie-agy-native without magpie.
 
@@ -33,17 +33,46 @@ Only macOS is supported for now: Linux hasn't been tested end to end, and Window
 
 If you mind Google being able to tell your client from the stock one, this is not for you. The differences are also under [Things to know](#things-to-know).
 
-## Quick start (planned)
+## Quick start
 
-Requirements: macOS, Antigravity installed, and an endpoint that speaks Gemini's format.
+Requirements: macOS, Node.js 20 or later, Antigravity installed, and an endpoint that speaks Gemini's format.
 
-1. Install `agy-extra-models` (how it ships is still open: an npm package or a single executable).
-2. Run `agy-extra-models setup`: enter the endpoint's address and key, then tick the models to add. The key goes into the macOS keychain, never into a file.
-3. The wizard checks the endpoint first, then writes the configuration and installs the supervisor that starts at login.
-4. Restart Antigravity. For `agy`, open a new terminal.
-5. Open Antigravity's model picker: your models come after Google's. In a terminal, `agy models` lists them.
+1. Install `agy-extra-models`. It isn't on npm yet; for now, clone the repository and run `npm install -g .` in it.
+2. Run `agy-extra-models setup`: enter the endpoint's address and key, then pick the models to add from the endpoint's list. The key goes into the macOS keychain, never into a file.
+3. For figures the endpoint doesn't report (window, maximum output, levels) you're asked, with [models.dev](https://models.dev)'s public figures offered: press Enter to take them.
+4. Each model is checked first (see [Compatibility checks](#compatibility-checks)) and goes in only if it passes. The wizard then writes the configuration, installs the supervisor that starts at login, and waits for the local endpoint to come up.
+5. Restart Antigravity; for `agy`, open a new terminal. Open the model picker: your models come after Google's. In a terminal, `agy models` lists them.
 
-**To add an endpoint or a model**: `agy-extra-models add`. **To check an endpoint again**: `agy-extra-models doctor`.
+| Command | What it does |
+| --- | --- |
+| `agy-extra-models setup` | Enter the endpoint and its key, pick models; run it again to change the key |
+| `agy-extra-models add` | Add more models |
+| `agy-extra-models remove <model id>` | Remove models |
+| `agy-extra-models on`, `off` | Switch it on or off. Off, it no longer starts at login, and its block comes out of your shell profile |
+| `agy-extra-models status` | How the configuration, the key, the supervisor, the local endpoint and the shell profile stand, and recent problems |
+| `agy-extra-models doctor` | Check only; changes no configuration |
+| `agy-extra-models uninstall` | Switch it off, delete the key from the keychain, and ask about the data folder |
+
+## Configuration
+
+The configuration is `~/.config/agy-extra-models/config.json`, which `setup`, `add` and `remove` change. It can be edited by hand too: the supervisor reads it again once it's saved, and a change to the models takes effect when Antigravity is restarted. The key isn't in this file; it's in the keychain item named `agy-extra-models`.
+
+| Field | Meaning |
+| --- | --- |
+| `endpoint` | The endpoint's address, the part in front of `/v1beta` |
+| `models` | The models. Each has an `id`, a `name`, `context` (window), `output` (maximum output), `levels` and `images` (whether it takes images); `from` records where each figure came from (`endpoint`, `models.dev` or `you`), and `checked` when it passed the checks |
+| `on` | The switch |
+| `port` | The local endpoint's port, 47390 by default |
+| `shell` | Which shells are written to: `all` (the default; agy in a terminal too), `app` (Antigravity's app only), `off` (none; set `CLOUD_CODE_URL` yourself) |
+| `orchestrator` | Which Orchestrator roles your models are offered for: `both` (the default), `executors` (executor model only), `off` |
+
+Rarely needed:
+
+- `upstream`: Google Cloud Code's address.
+- `proxy`: the HTTP proxy to reach Google through; when it isn't set, `HTTPS_PROXY` from the shell `setup` or `on` ran in.
+- `maxEntries`: the most entries to add, each reasoning level counting as one.
+- `apiProvider`: the apiProvider the added entries declare; a Google one brings back the 256K cap.
+- `sessionHeader`: the name of a request header. When set, requests to the endpoint carry it, with the conversation's id as its value, so a gateway can keep one conversation on one account and hit its cache more often.
 
 ## Features
 
@@ -57,7 +86,7 @@ Requirements: macOS, Antigravity installed, and an endpoint that speaks Gemini's
 
 ### Compatibility checks
 
-`agy-extra-models doctor` sends an endpoint a few tiny requests to see whether its models can go into Antigravity, using a little quota. The requests are written the way the local endpoint writes its own. Later, `setup` will run the same checks when a model is added, and replies will be watched for the same things while it runs (planned).
+`agy-extra-models doctor` sends an endpoint a few tiny requests to see whether its models can go into Antigravity, using a little quota. The requests are written the way the local endpoint writes its own, and each level is tried once. `setup` and `add` run the same checks when a model is added; watching replies for the same things while it runs is planned.
 
 ```sh
 agy-extra-models doctor --endpoint <address> --model <model> --key-file <a file holding only the key>
@@ -82,6 +111,7 @@ agy-extra-models doctor --endpoint <address> --model <model> --key-file <a file 
 - **Not together with magpie-agy-native**: both use the same local port and the same shell profile block, so run one or the other.
 - **It changes your shell profile**: when turned on, it writes a marked block into your login shell's profile (`~/.zshrc` for zsh) that exports `CLOUD_CODE_URL` only while the local endpoint is up. The original file is backed up before the first change, and the block is taken out when it's turned off.
 - **Changes take a restart**: after turning it on or off, or changing the models, restart Antigravity; for `agy`, open a new terminal.
+- **A supervisor that starts at login**: `setup` installs a LaunchAgent in `~/Library/LaunchAgents` that starts the supervisor at login, and the supervisor starts the local endpoint. macOS lists it among the background items in System Settings > General > Login Items & Extensions; switched off there, it no longer starts at login. After a new key or an update of this project, the local endpoint hands over to a new one without cutting a request in progress.
 - **All of Antigravity's Google traffic goes through the local endpoint**: every request passes `127.0.0.1:47390`. The supervisor starts the endpoint again whenever it exits. Until it is back, an Antigravity that is already running can't reach Google; restarting Antigravity connects it to Google directly.
 - **The Orchestrator trade-off**: to keep your models on the Orchestrator's candidate lists, this project sets the `use-aicode-mendel` flag to false, so flag polls stay on Cloud Code. Google can see this difference.
 - **Account risk**: the requests that reach Google are Antigravity's own, passed on unchanged, apart from the flag above. But when one conversation mixes models, Google sees turns its models didn't write (see [Privacy](#privacy)). So there is no guarantee your use won't be noticed or limited. Whether to use it, and whether that fits the terms of service, is your call.
@@ -97,20 +127,20 @@ agy-extra-models doctor --endpoint <address> --model <model> --key-file <a file 
 - When you switch back to a Google model in a conversation, the whole history goes to Google, your models' turns included.
 - Antigravity's safety check (Gemini Flash Lite) sends excerpts of the last few steps, and it also writes the checkpoint summaries of long conversations.
 
-**Kept on your machine**: the key in the macOS keychain only; the configuration, the endpoint's log (no request headers or content), placeholder numbers, reasoning signatures and shell profile backups in this project's data folder (its path is still open).
+**Kept on your machine**: the key in the macOS keychain only; the supervisor reads it when it starts and hands it to the local endpoint in its environment, never through a file. The configuration, the endpoint's log (no request headers or content), placeholder numbers, reasoning signatures, a cached copy of models.dev's data and shell profile backups are in `~/.config/agy-extra-models/`.
 
 **Local only**: the endpoint listens on `127.0.0.1` only and serves only Antigravity and agy on this computer. It refuses a request whose Host isn't `127.0.0.1` or `localhost`, and one that carries `Origin` or `Sec-Fetch-Site`, as a browser's requests do, so a web page can't use your endpoint's models through it. Its control routes also need a local token.
 
 ## How it relates to magpie-agy-native
 
-- This project started from magpie-agy-native's core (the local endpoint, its supervisor and their tests), kept in `core/`, and develops it here: changes the standalone version needs go straight into `core/`, never back into the parent.
+- This project started from magpie-agy-native's core (the local endpoint, its supervisor and their tests), kept in `core/`, and develops it here: changes the standalone version needs go straight into `core/`, never back into the parent. There, magpie's plugin host runs the supervisor; here, launchd does (`src/runner.mjs`).
 - The parent's later changes are merged in with `npm run sync-core`. `core/SOURCE.json` records the parent commit last merged, and that commit is the base of a three-way merge: a file changed on one side only takes that side, and one changed on both is merged with `git merge-file`. A conflict leaves git's markers in the file, and the next sync waits until they are resolved.
 - Only what the parent has committed is read, so commit there before syncing.
 
 ```sh
 npm run sync-core     # merge magpie-agy-native's changes into core/
 npm run check-core    # only show what a sync would do
-npm test              # run the core's tests and the sync script's
+npm test              # run the core's tests and this project's own
 ```
 
 ## License

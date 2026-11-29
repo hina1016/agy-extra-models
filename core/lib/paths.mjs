@@ -12,10 +12,10 @@ export const HEALTH_PATH = '/__agy-native/health'
 export const EXIT_PATH = '/__agy-native/exit'
 export const HANDOVER_PATH = '/__agy-native/handover'
 
-// The file magpie writes when the agent row is switched on (agent.js `config`),
-// and the folder the plugin keeps its own files in. Overridable for tests.
+// The file the configuration is turned into for the endpoint (src/config.mjs), and
+// the folder kept for its own files. Overridable for tests.
 export function stateFile(env = process.env, home = os.homedir()) {
-  return env.AGY_NATIVE_STATE || path.join(home, '.config', 'agy-extra-models', 'state.json')
+  return env.AGY_NATIVE_STATE || path.join(dataDir(env, home), 'state.json')
 }
 
 export function dataDir(env = process.env, home = os.homedir()) {
@@ -55,11 +55,23 @@ export function optionsOf(raw = {}) {
     // Which Orchestrator roles magpie's models are offered for: both the orchestrator
     // (planner) and the executors, executors only, or neither.
     orchestrator: ['both', 'executors', 'off'].includes(raw.orchestrator) ? raw.orchestrator : 'both',
+    // Changes whenever the key does: the key reaches the endpoint only through its
+    // environment, so a new key needs a new endpoint process.
+    keyStamp: typeof raw.keyStamp === 'string' && raw.keyStamp ? raw.keyStamp : undefined,
   }
 }
 
-export function connected(state) {
-  return Boolean(state && typeof state.gatewayKey === 'string' && state.gatewayKey && typeof state.gatewayUrl === 'string' && state.gatewayUrl) && state.enabled !== false
+// The endpoint's key: in the state file when magpie writes it, else in the
+// environment the supervisor got it in from the keychain (src/runner.mjs).
+export const KEY_ENV = 'AGY_EXTRA_MODELS_KEY'
+
+export function keyOf(state, env = process.env) {
+  if (typeof state?.gatewayKey === 'string' && state.gatewayKey) return state.gatewayKey
+  return typeof env[KEY_ENV] === 'string' ? env[KEY_ENV].trim() : ''
+}
+
+export function connected(state, env = process.env) {
+  return Boolean(state && keyOf(state, env) && typeof state.gatewayUrl === 'string' && state.gatewayUrl) && state.enabled !== false
 }
 
 // Local time, as the user reads it beside Antigravity's own logs.

@@ -25,7 +25,7 @@ import { PlaceholderPool } from './placeholders.mjs'
 import { SignatureVault } from './signatures.mjs'
 import { magpieRequest, magpiePath, sseEvent, SSEParser, partsOf, errorMessage, cloudCodeError } from './gemini.mjs'
 import { send, proxyFrom, requestHeaders, responseHeaders, pipeBody, drained } from './upstream.mjs'
-import { NAME, VERSION, HEALTH_PATH, EXIT_PATH, HANDOVER_PATH, readJSON, connected, optionsOf } from './paths.mjs'
+import { NAME, VERSION, HEALTH_PATH, EXIT_PATH, HANDOVER_PATH, readJSON, connected, keyOf, optionsOf } from './paths.mjs'
 
 const MAX_BODY = 64 * 1024 * 1024
 const CATALOGUE_PATH = '/v1internal:fetchAvailableModels'
@@ -247,7 +247,7 @@ export function createProxy({ stateFile, dataDir, options: rawOptions = {}, log 
     const url = state.gatewayUrl.replace(/\/+$/, '') + magpiePath(variant.ref, stream)
     const headers = {
       'content-type': 'application/json',
-      authorization: `Bearer ${state.gatewayKey}`,
+      authorization: `Bearer ${keyOf(state)}`,
       'user-agent': `${NAME}/${VERSION}`,
     }
     // One conversation stays with the account that answered it while its cache is warm,

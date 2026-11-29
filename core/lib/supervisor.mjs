@@ -166,7 +166,7 @@ export function startSupervisor({
     try {
       fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
       writeOptions()
-      const on = connected(readJSON(file, {}))
+      const on = connected(readJSON(file, {}), env)
       if (on) {
         await ensureDaemon()
         checkGatewayMode()

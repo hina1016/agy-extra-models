@@ -76,8 +76,8 @@ const said = reply => reply.parts.filter(p => typeof p.text === 'string' && !p.t
 const callsOf = reply => reply.parts.filter(p => p.functionCall)
 const spent = reply => reply.usage?.thoughtsTokenCount ?? 0
 
-// Checks one model of an endpoint. `levels` lists the reasoning levels to compare,
-// lowest first; fewer than two skips the levels and thoughts checks.
+// Checks one model of an endpoint. `levels` lists the reasoning levels to try,
+// lowest first; none skips the levels and thoughts checks.
 export async function checkModel({ endpoint, key, model, levels = ['low', 'high'], timeoutMs }) {
   const target = { endpoint, key, model, timeoutMs }
   const results = {}
@@ -124,21 +124,26 @@ export async function checkModel({ endpoint, key, model, levels = ['low', 'high'
     }
   }
 
-  if (levels.length < 2) {
+  if (!levels.length) {
     set('levels', 'skip')
     set('thoughts', 'skip')
     return verdict(model, results)
   }
-  const low = levels[0]
-  const high = levels[levels.length - 1]
+  // Each level is tried, as the picker offers each one; the lowest and the highest
+  // that answer are compared.
   const puzzle = { contents: [{ role: 'user', parts: [{ text: PUZZLE }] }], generationConfig: { maxOutputTokens: 4096 } }
-  const lo = await ask(target, puzzle, low)
-  const hi = await ask(target, puzzle, high)
-  const refused = [[low, lo], [high, hi]].filter(([, reply]) => !ok(reply)).map(([level, reply]) => ({ level, http: reply.http, error: reply.error }))
-  if (refused.length) set('levels', 'warn', { refused })
-  else set('levels', spent(hi) > spent(lo) ? 'pass' : 'warn', { low: { level: low, thoughts: spent(lo) }, high: { level: high, thoughts: spent(hi) } })
-  const thoughts = [lo, hi].filter(ok).flatMap(reply => reply.parts.filter(p => p.thought === true))
-  set('thoughts', thoughts.length ? 'pass' : 'warn', { count: thoughts.length })
+  const tried = []
+  for (const level of levels) tried.push({ level, reply: await ask(target, puzzle, level) })
+  const refused = tried.filter(t => !ok(t.reply)).map(t => ({ level: t.level, http: t.reply.http, error: t.reply.error }))
+  const answered = tried.filter(t => ok(t.reply))
+  const data = { refused, answered: answered.map(t => t.level) }
+  if (answered.length) data.low = { level: answered[0].level, thoughts: spent(answered[0].reply) }
+  if (answered.length > 1) data.high = { level: answered.at(-1).level, thoughts: spent(answered.at(-1).reply) }
+  const differs = !data.high || data.high.thoughts > data.low.thoughts
+  data.same = !differs
+  set('levels', !refused.length && differs ? 'pass' : 'warn', data)
+  const thoughts = answered.flatMap(t => t.reply.parts.filter(p => p.thought === true))
+  set('thoughts', !answered.length ? 'skip' : thoughts.length ? 'pass' : 'warn', { count: thoughts.length })
   return verdict(model, results)
 }
 
