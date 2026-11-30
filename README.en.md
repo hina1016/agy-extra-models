@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | English
 
-> **Work in progress.** The core comes from [magpie-agy-native](https://github.com/hina1016/magpie-agy-native), where it already runs. The parts of its own (the setup wizard, starting at login, the compatibility checks) are written and have run against a stand-in gateway: the key goes into the keychain, launchd starts the supervisor, the endpoint hands over without a break after a new key or an update, and uninstalling leaves nothing behind. It hasn't yet been checked end to end with Antigravity and agy on a real gateway, and it isn't on npm yet. The parts marked "planned" don't work yet.
+> **Work in progress.** The core comes from [magpie-agy-native](https://github.com/hina1016/magpie-agy-native), where it already runs. The parts of its own (the setup wizard, starting at login, the compatibility checks) are written and have run against a stand-in gateway: the key goes into the keychain, launchd starts the supervisor, the endpoint hands over without a break after a new key or an update, and uninstalling leaves nothing behind. On 2026-11-30 it also ran end to end with agy on a real gateway (AxonHub). The desktop app hasn't been checked yet, and it isn't on npm yet. The parts marked "planned" don't work yet.
 
 `agy-extra-models` adds the models on an endpoint you bring to Antigravity's own model list, in the desktop app and in `agy` in the terminal. It is magpie-agy-native without magpie.
 
@@ -19,7 +19,7 @@ Apart from Google, hardly any provider offers Gemini's format directly, so other
 **Verified examples**
 
 - [magpie](https://github.com/yetone/magpie) (0.1.5070). If you use magpie, install [magpie-agy-native](https://github.com/hina1016/magpie-agy-native) instead: there's no endpoint to fill in.
-- [AxonHub](https://github.com/looplj/axonhub) (v1.0.0-beta12, 2026-11-29): the endpoint is the address in front of `/v1beta` or `/gemini/v1beta`. DeepSeek passed all six checks and GPT five (GPT doesn't return its thoughts); its Claude channel was rate-limited upstream at the time, so Claude wasn't tested.
+- [AxonHub](https://github.com/looplj/axonhub) (v1.0.0-beta12, 2026-11-29): the endpoint is the address in front of `/v1beta` or `/gemini/v1beta`. DeepSeek passed all six checks and GPT five (GPT doesn't return its thoughts); its Claude channel was rate-limited upstream at the time, so Claude wasn't tested. On 2026-11-30 grok-4.7 was added with `setup` and run through agy: the model list, a tool call reading a file, the levels, and a switch back to Gemini within one conversation.
 
 Has your gateway passed the checks? Post their output in an issue and it will go on this list.
 
@@ -78,7 +78,7 @@ Rarely needed:
 
 - **Added, not replaced**: Google's catalogue entries stay as they are, and yours come after them. A model with reasoning levels gets a level submenu, as Gemini does.
 - **Model details filled in**: the window, maximum output and levels come from the endpoint when it reports them; when it doesn't, you're asked, with [models.dev](https://models.dev)'s public figures filled in for you to accept with Enter. No model defaults are built in.
-- **Compaction at the real window**: a model is compacted at its own context window, not at the 256K cap Antigravity puts on Google-hosted models.
+- **Compaction at the real window**: a model is compacted at its own context window, not at the 256K cap Antigravity puts on Google-hosted models. The compaction point is the window less the maximum output its entry declares (40K when that is less). The declared value is the model's own maximum output, up to 64K and to half the window, so a model with a 1M window is compacted at about 930K to 960K. It is also the most a single turn can output, thinking included.
 - **Orchestrator**: your model can be the orchestrator model or the executor model, and can be mixed with Google's: Gemini plans, say, and your model carries the plan out.
 - **`agy` in the terminal too**.
 - **No change to the app**: Antigravity is not modified or re-signed, and it keeps updating itself. Turn it off and Antigravity goes straight to Google again.
@@ -99,7 +99,7 @@ agy-extra-models doctor --endpoint <address> --model <model> --key-file <a file 
 | Gemini's format | Not added: the address only speaks OpenAI's format and needs a gateway in front of it |
 | Usage reports | Not added: long conversations wouldn't be compacted in time and would overflow the window |
 | Tool calls | Not added: Antigravity reads and writes files through tools |
-| Tool results sent back | Not added: sent tool results the way the language server sends them, the endpoint has to answer, or every turn after a tool call fails |
+| Tool results sent back | Not added: sent tool results as the local endpoint passes them on, the endpoint has to answer, or every turn after a tool call fails. The local endpoint puts tool results in a user turn and gives each call its model's own signature again |
 | Call ids | A warning: with several calls in one turn, results may be matched to the wrong call |
 | Reasoning levels | Refused levels stay out of the picker; if levels change nothing, the model gets one entry |
 | Thoughts | A warning: the model's reasoning isn't shown, and caching may suffer |

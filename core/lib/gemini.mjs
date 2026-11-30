@@ -27,11 +27,31 @@ export function numericSchemas(node) {
   return node
 }
 
+// The language server sends a turn's tool results in a content of the "model".
+// Gemini's API takes them from the user, and endpoints that check roles refuse them
+// otherwise; a content holding other parts too is split, those parts first.
+export function toolResultsFromUser(contents) {
+  const out = []
+  for (const content of contents) {
+    const parts = Array.isArray(content?.parts) ? content.parts : []
+    const results = parts.filter(p => p?.functionResponse)
+    if (content?.role !== 'model' || !results.length) {
+      out.push(content)
+      continue
+    }
+    const rest = parts.filter(p => !p?.functionResponse)
+    if (rest.length) out.push({ ...content, parts: rest })
+    out.push({ ...content, role: 'user', parts: results })
+  }
+  return out
+}
+
 export function magpieRequest(request, effort) {
   const out = {}
   for (const key of GEMINI_FIELDS) {
     if (request?.[key] !== undefined) out[key] = structuredClone(request[key])
   }
+  if (Array.isArray(out.contents)) out.contents = toolResultsFromUser(out.contents)
   if (out.tools) numericSchemas(out.tools)
   if (out.generationConfig?.responseSchema) numericSchemas(out.generationConfig.responseSchema)
   const config = { ...(out.generationConfig || {}) }

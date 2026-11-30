@@ -15,6 +15,15 @@ import { createHash } from 'node:crypto'
 export const PLACEHOLDER_SIGNATURE = 'skip_thought_signature_validator'
 const DAY = 24 * 60 * 60 * 1000
 
+// The language server keeps a signature as bytes and hands it back in standard
+// base64, so the stand-in comes back as skip/thought/signature/validator. Either
+// spelling of base64, with or without padding, is the stand-in.
+const base64Of = text => text.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '')
+const STAND_IN = base64Of(PLACEHOLDER_SIGNATURE)
+export function isStandIn(signature) {
+  return typeof signature === 'string' && base64Of(signature) === STAND_IN
+}
+
 export function canonicalJSON(value) {
   if (Array.isArray(value)) return `[${value.map(canonicalJSON).join(',')}]`
   if (value && typeof value === 'object') {
@@ -55,7 +64,7 @@ export class SignatureVault {
       const call = part?.functionCall
       if (!call) continue
       const sig = part.thoughtSignature
-      if (typeof sig === 'string' && sig && sig !== PLACEHOLDER_SIGNATURE) {
+      if (typeof sig === 'string' && sig && !isStandIn(sig)) {
         for (const key of fingerprints(call)) {
           this.entries.delete(key)
           this.entries.set(key, { sig, at })
@@ -75,7 +84,7 @@ export class SignatureVault {
     let dropped = 0
     for (const content of contents || []) {
       for (const part of content?.parts || []) {
-        if (!part?.functionCall || part.thoughtSignature !== PLACEHOLDER_SIGNATURE) continue
+        if (!part?.functionCall || !isStandIn(part.thoughtSignature)) continue
         const found = fingerprints(part.functionCall).map(key => this.entries.get(key)).find(Boolean)
         if (found) {
           part.thoughtSignature = found.sig

@@ -89,7 +89,7 @@ test("injectCatalogue adds magpie entries after Google's and leaves Google's as 
   assert.equal(entry.apiProvider, DEFAULT_API_PROVIDER)
   assert.ok(!CAPPED_API_PROVIDERS.has(entry.apiProvider), 'the default provider is not one the 256K cap applies to')
   assert.equal(entry.maxTokens, 922000)
-  assert.equal(entry.maxOutputTokens, 128000)
+  assert.equal(entry.maxOutputTokens, 65536, '128K reported, 64K declared: compacted at 922000 - 65536')
   assert.equal(entry.supportsImages, true)
   assert.equal(entry.supportsThinking, true)
   assert.equal(entry.tagTitle, 'extra')

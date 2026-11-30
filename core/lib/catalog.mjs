@@ -23,8 +23,13 @@ export const CAPPED_API_PROVIDERS = new Set([
 ])
 export const DEFAULT_MAX_ENTRIES = 120
 
-// ModelDetails for one variant. maxOutputTokens leaves at least half the window to
-// the conversation.
+// The output an entry declares: the compaction point is maxTokens minus it (or minus
+// 40000, when it is less), measured on 2026-11-30, and each turn asks for at most
+// this much. So it is the model's own, up to 64K and to half the window: a model whose
+// output is as large as its window is then compacted near the window, not halfway.
+export const MAX_DECLARED_OUTPUT = 65536
+
+// ModelDetails for one variant.
 function describe(family, variant, n, apiProvider) {
   return {
     displayName: variant.label,
@@ -32,7 +37,7 @@ function describe(family, variant, n, apiProvider) {
     apiProvider,
     modelProvider: 'MODEL_PROVIDER_GOOGLE',
     maxTokens: family.context,
-    maxOutputTokens: Math.max(1024, Math.min(family.output, Math.floor(family.context / 2))),
+    maxOutputTokens: Math.max(1024, Math.min(family.output, MAX_DECLARED_OUTPUT, Math.floor(family.context / 2))),
     supportsImages: family.images,
     supportsThinking: variant.effort !== '',
     recommended: true,

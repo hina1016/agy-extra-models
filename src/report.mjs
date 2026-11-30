@@ -26,8 +26,8 @@ const SAY = {
     tools: { pass: r => `${r.calls.length} 个调用：${r.calls.join('、')}`, fail: r => `${status(r)}。Antigravity 读写文件全靠工具` },
     ids: { pass: () => '每个调用都带 id', warn: () => '有调用没带 id，一轮里有多个调用时，结果可能对应错' },
     history: {
-      pass: () => '按语言服务的写法送回工具结果，端点能接着回答',
-      fail: r => `${status(r)}。工具调用之后的每一轮都会出错${r.standardPasses ? '；改成标准写法（工具结果放在 user 里）就能通过，需要本项目先做这处修正' : ''}`,
+      pass: () => '工具结果按本地端点转发时的写法送回，端点能接着回答',
+      fail: r => `${status(r)}。工具调用之后的每一轮都会出错`,
     },
     levels: {
       pass: r => spentZh(r),
@@ -50,8 +50,8 @@ const SAY = {
     tools: { pass: r => `${r.calls.length} calls: ${r.calls.join(', ')}`, fail: r => `${status(r)}. Antigravity reads and writes files through tools` },
     ids: { pass: () => 'Every call has an id', warn: () => 'Some calls have no id: with several calls in a turn, results may be matched to the wrong call' },
     history: {
-      pass: () => 'Tool results sent back the way the language server sends them get an answer',
-      fail: r => `${status(r)}. Every turn after a tool call would fail${r.standardPasses ? '; written the standard way (tool results in a user turn) it passes, which needs that fix in this project first' : ''}`,
+      pass: () => 'Tool results sent back as the local endpoint passes them on get an answer',
+      fail: r => `${status(r)}. Every turn after a tool call would fail`,
     },
     levels: {
       pass: r => spentEn(r),

@@ -35,10 +35,14 @@ before(async () => {
       const level = request.generationConfig?.thinkingConfig?.thinkingLevel
       if (answered.length) {
         if (manners.strictRoles && answered.includes('model')) return refuse(res, 400, 'a function response must come in a user turn')
+        if (manners.refuseResults) return refuse(res, 400, 'function responses are not supported')
+        const signatures = (request.contents || []).flatMap(c => (c.parts || []).filter(p => p.functionCall).map(p => p.thoughtSignature))
+        // as Gemini does: a signature it did not issue is refused
+        if (manners.strictSignatures && signatures.some(s => s !== undefined && !/^sig-\d+$/.test(s))) return refuse(res, 400, 'Corrupted thought signature.')
         return reply(res, [say([{ text: 'Both say capture test file.' }])])
       }
       if (request.tools) {
-        const call = (n, file) => ({ functionCall: { ...(manners.noIds ? {} : { id: `call_${n}` }), name: 'read_file', args: { Path: file } } })
+        const call = (n, file) => ({ functionCall: { ...(manners.noIds ? {} : { id: `call_${n}` }), name: 'read_file', args: { Path: file } }, ...(manners.noSignatures ? {} : { thoughtSignature: `sig-${n}` }) })
         return reply(res, [{ candidates: [{ content: { role: 'model', parts: [{ text: 'Reading both.' }] } }] }, say([call(1, '/work/notes.txt'), call(2, '/work/plan.md')])])
       }
       if (level) {
@@ -71,8 +75,8 @@ test('an endpoint that does everything passes, asked just as the local endpoint 
   assert.match(first.headers['user-agent'], /^agy-extra-models\//)
   assert.deepEqual(Object.keys(first.body).sort(), ['contents', 'generationConfig'])
   assert.equal(tools.body.tools[0].functionDeclarations[0].parameters.type, 'OBJECT', "tool schemas as the language server writes them")
-  assert.equal(history.body.contents[2].role, 'model', 'tool results in a model turn, as the language server sends them')
-  assert.equal(history.body.contents[1].parts.at(-1).thoughtSignature, 'skip/thought/signature/validator')
+  assert.equal(history.body.contents[2].role, 'user', 'tool results from the user, as the local endpoint passes them on')
+  assert.deepEqual(history.body.contents[1].parts.filter(p => p.functionCall).map(p => p.thoughtSignature), ['sig-1', 'sig-2'], "each call with its own signature again, not the language server's stand-in")
   assert.deepEqual(low.body.generationConfig.thinkingConfig, { thinkingLevel: 'low', includeThoughts: true })
   assert.deepEqual(high.body.generationConfig.thinkingConfig, { thinkingLevel: 'high', includeThoughts: true })
 })
@@ -99,11 +103,21 @@ test('calls without ids only warn', async () => {
   assert.equal(report.usable, true)
 })
 
-test('refusing tool results in a model turn is a hard fail that names the fix', async () => {
-  const report = await run({ strictRoles: true })
+test('an endpoint that checks roles and signatures takes the tool results as they are passed on', async () => {
+  const strict = await run({ strictRoles: true, strictSignatures: true })
+  assert.equal(strict.results.history.status, 'pass')
+  assert.equal(strict.usable, true)
+  // calls that came without signatures go back without: the stand-in is never sent
+  const unsigned = await run({ strictRoles: true, strictSignatures: true, noSignatures: true })
+  assert.equal(unsigned.results.history.status, 'pass')
+  const history = seen.find(s => s.body.contents?.some(c => c.parts?.some(p => p.functionResponse)))
+  assert.ok(history.body.contents[1].parts.filter(p => p.functionCall).every(p => !('thoughtSignature' in p)))
+})
+
+test('an endpoint refusing the tool results is a hard fail', async () => {
+  const report = await run({ refuseResults: true })
   assert.equal(report.results.history.status, 'fail')
   assert.equal(report.results.history.http, 400)
-  assert.equal(report.results.history.standardPasses, true)
   assert.deepEqual(report.failed, ['history'])
 })
 

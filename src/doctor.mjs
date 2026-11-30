@@ -4,9 +4,10 @@
 // what Antigravity's language server sends through us.
 //
 // Hard checks, without which a model is not added: Gemini's format, usage reports,
-// tool calls, and tool results sent back the way the language server sends them.
+// tool calls, and tool results sent back as the local endpoint passes them on.
 // Soft checks only warn: call ids, reasoning levels, thoughts.
 import { magpieRequest, magpiePath, SSEParser } from '../core/lib/gemini.mjs'
+import { SignatureVault } from '../core/lib/signatures.mjs'
 import { NAME, VERSION } from '../core/lib/paths.mjs'
 
 export const ORDER = ['format', 'usage', 'tools', 'ids', 'history', 'levels', 'thoughts']
@@ -33,15 +34,19 @@ function brief(text, key) {
   return message.length > 300 ? message.slice(0, 300) + '…' : message
 }
 
-async function ask(target, request, effort = '') {
+// Sends a request the way the local endpoint sends the language server's: through
+// magpieRequest, and with the signatures the vault holds put back (proxy.mjs).
+async function ask(target, request, effort = '', vault) {
   const reply = { http: 0, chunks: 0, parts: [], usage: undefined, error: '', ms: 0 }
   const started = Date.now()
+  const body = magpieRequest(request, effort)
+  vault?.restore(body.contents)
   let response
   try {
     response = await fetch(target.endpoint.replace(/\/+$/, '') + magpiePath(target.model, true), {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${target.key}`, 'user-agent': `${NAME}/${VERSION}` },
-      body: JSON.stringify(magpieRequest(request, effort)),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(target.timeoutMs ?? 120000),
     })
   } catch (error) {
@@ -105,23 +110,21 @@ export async function checkModel({ endpoint, key, model, levels = ['low', 'high'
     set('ids', calls.every(p => p.functionCall.id) ? 'pass' : 'warn', { ids: calls.map(p => p.functionCall.id ?? null) })
     const text = tooled.parts.filter(p => !p.thought && typeof p.text === 'string' && p.text)
     const answers = calls.map(p => ({ functionResponse: { id: p.functionCall.id, name: p.functionCall.name, response: { output: 'capture test file' } } }))
-    // The next turn as the language server builds it: the tool results in a "model"
-    // content, and on each call the transcoded stand-in signature.
-    const asSent = await ask(target, {
+    // The calls' own signatures go into the vault, as the local endpoint puts them
+    // away before the language server sees the reply (signatures.mjs)...
+    const vault = new SignatureVault(null)
+    vault.hide(structuredClone(calls))
+    // ...and the next turn is built as the language server builds it: the tool
+    // results in a "model" content, and on each call the stand-in, re-encoded. The
+    // endpoint gets it as the local endpoint passes it on: the results from the user,
+    // and each call with its own signature again.
+    const next = await ask(target, {
       contents: [ASK, { role: 'model', parts: [...text, ...calls.map(p => ({ functionCall: p.functionCall, thoughtSignature: TRANSCODED }))] }, { role: 'model', parts: answers }],
       tools: TOOLS,
       generationConfig: { maxOutputTokens: 1024 },
-    })
-    if (ok(asSent) && said(asSent)) set('history', 'pass')
-    else {
-      // The same turn written the standard way, to tell what the endpoint objects to.
-      const standard = await ask(target, {
-        contents: [ASK, { role: 'model', parts: [...text, ...calls.map(p => (p.thoughtSignature ? { functionCall: p.functionCall, thoughtSignature: p.thoughtSignature } : { functionCall: p.functionCall }))] }, { role: 'user', parts: answers }],
-        tools: TOOLS,
-        generationConfig: { maxOutputTokens: 1024 },
-      })
-      set('history', 'fail', { http: asSent.http, error: asSent.error || 'no text in the reply', standardPasses: ok(standard) && Boolean(said(standard)) })
-    }
+    }, '', vault)
+    if (ok(next) && said(next)) set('history', 'pass')
+    else set('history', 'fail', { http: next.http, error: next.error || 'no text in the reply' })
   }
 
   if (!levels.length) {

@@ -2,7 +2,7 @@
 
 简体中文 | [English](README.en.md)
 
-> **开发中。** 核心代码来自 [magpie-agy-native](https://github.com/hina1016/magpie-agy-native)，在那边已经实际运行。独立版自己的部分（配置向导、开机自启、兼容性检查）都已写好，并对着一个模拟网关跑通了：key 存进钥匙串、看护进程由 launchd 拉起、换 key 和升级时端点无缝交接、卸载后不留东西。还没在真实网关上配合 Antigravity 和 agy 做完整验收，也还没发布到 npm。标了“规划中”的部分还不能用。
+> **开发中。** 核心代码来自 [magpie-agy-native](https://github.com/hina1016/magpie-agy-native)，在那边已经实际运行。独立版自己的部分（配置向导、开机自启、兼容性检查）都已写好，并对着一个模拟网关跑通了：key 存进钥匙串、看护进程由 launchd 拉起、换 key 和升级时端点无缝交接、卸载后不留东西。2026-11-30 又在真实网关（AxonHub）上配合 agy 跑通了一遍。桌面 App 还没验收，也还没发布到 npm。标了“规划中”的部分还不能用。
 
 `agy-extra-models` 把你自备端点上的模型追加进 Antigravity 自带的模型列表，桌面 App 和终端里的 `agy` 都适用。它是 magpie-agy-native 的独立版，不需要 magpie。
 
@@ -19,7 +19,7 @@
 **验证过的例子**
 
 - [magpie](https://github.com/yetone/magpie)（0.1.5070）。用 magpie 的话，直接装 [magpie-agy-native](https://github.com/hina1016/magpie-agy-native) 更省事，不用填端点。
-- [AxonHub](https://github.com/looplj/axonhub)（v1.0.0-beta12，2026-11-29）：端点地址填 `/v1beta` 或 `/gemini/v1beta` 前面那部分。DeepSeek 六项检查全过，GPT 过五项（GPT 本来就不返回思考）；当时它的 Claude 渠道被上游限流，没测成。
+- [AxonHub](https://github.com/looplj/axonhub)（v1.0.0-beta12，2026-11-29）：端点地址填 `/v1beta` 或 `/gemini/v1beta` 前面那部分。DeepSeek 六项检查全过，GPT 过五项（GPT 本来就不返回思考）；当时它的 Claude 渠道被上游限流，没测成。2026-11-30 用 `setup` 加了 grok-4.7，再用 agy 跑通：模型列表、读文件的工具调用、档位，以及同一个会话里切回 Gemini。
 
 你用的网关通过了检查？欢迎把检查结果贴到 issue 里，我们会补进这份列表。
 
@@ -78,7 +78,7 @@
 
 - **追加，不替换**：Google 下发的模型条目原样保留，你的模型排在后面。有推理档位的模型，和 Gemini 一样带档位子菜单。
 - **模型信息自动补齐**：窗口、最大输出、档位优先用端点自己报的；端点没给，先问你，并预填 [models.dev](https://models.dev) 的公开数据，回车即采用。代码里不内置任何模型的默认值。
-- **按真实窗口压缩上下文**：压缩点跟着模型自己的上下文窗口走，不受 Antigravity 给 Google 系模型设的 256K 上限。
+- **按真实窗口压缩上下文**：压缩点跟着模型自己的上下文窗口走，不受 Antigravity 给 Google 系模型设的 256K 上限。压缩点是窗口减去条目声明的最大输出（不足 4 万按 4 万算）。声明值取模型自己的最大输出，但最多 64K、不超过窗口一半，所以窗口 1M 的模型在约 93 万到 96 万之间压缩。这个声明值也是每一轮最多能输出的量（思考也算在内）。
 - **Orchestrator**：你的模型可以选作编排模型，也可以选作执行模型；也能和 Google 模型混搭，比如 Gemini 规划、你的模型执行。
 - **终端里的 `agy` 同样生效**。
 - **不改 App**：不修改、不重签 Antigravity，它照常自动更新。关掉后，Antigravity 就回到直连 Google。
@@ -99,7 +99,7 @@ agy-extra-models doctor --endpoint <地址> --model <模型> --key-file <只存�
 | Gemini 格式 | 不能添加：这个地址只认 OpenAI 格式，需要在前面加一个网关 |
 | 用量回报 | 不能添加：长对话不会按时压缩，最后会超窗报错 |
 | 工具调用 | 不能添加：Antigravity 读写文件全靠工具 |
-| 工具结果回传 | 不能添加：按语言服务的写法送回工具结果后，端点要能接着回答，否则每次调用工具之后都会出错 |
+| 工具结果回传 | 不能添加：工具结果按本地端点转发时的写法送回后，端点要能接着回答，否则每次调用工具之后都会出错。本地端点会把工具结果放进 user 回合，并给每个调用换回模型自己的签名 |
 | 调用 id | 提示：一轮里有多个调用时，结果可能对应错 |
 | 档位 | 被拒的档位不放进选择器；不起作用就只给一个条目 |
 | 思考内容 | 提示：看不到思考过程，缓存效果可能变差 |
