@@ -33,7 +33,6 @@ const SAY = {
       pass: r => spentZh(r),
       warn: r => [
         ...(r.refused?.length ? [`${r.refused.map(x => `${x.level} 被拒（${status(x)}）`).join('；')}。被拒的档位不放进选择器`] : []),
-        ...(r.same ? [`${spentZh(r)}，没有差别，档位可能不起作用`] : []),
       ].join('；'),
     },
     thoughts: { pass: r => `${r.count} 段思考`, warn: () => '没有返回思考内容。看不到思考过程，缓存效果可能变差' },
@@ -57,7 +56,6 @@ const SAY = {
       pass: r => spentEn(r),
       warn: r => [
         ...(r.refused?.length ? [`${r.refused.map(x => `${x.level} refused (${status(x)})`).join('; ')}. Refused levels stay out of the picker`] : []),
-        ...(r.same ? [`${spentEn(r)}, no difference: the levels may do nothing`] : []),
       ].join('; '),
     },
     thoughts: { pass: r => `${r.count} thought parts`, warn: () => "No thoughts returned. The model's reasoning isn't shown, and caching may suffer" },

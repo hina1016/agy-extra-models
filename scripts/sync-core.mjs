@@ -20,8 +20,10 @@ import { execFileSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 // The core: the endpoint, its supervisor and their tests. magpie's agent row
-// (agent.js), the plugin entry (index.mjs) and the test of those two stay behind.
-export const INCLUDE = ['package.json', 'daemon.mjs', 'lib', 'test']
+// (agent.js), the plugin entry (index.mjs), the test of those two and magpie's plugin
+// manifest (package.json) stay behind. Nothing here reads the manifest; a sync only
+// takes the parent's name and version from it, straight from the parent's commit.
+export const INCLUDE = ['daemon.mjs', 'lib', 'test']
 export const EXCLUDE = new Set(['test/plugin.test.mjs'])
 const PARENT_NAME = 'magpie-agy-native'
 const CONFLICT = /^(<{7}|>{7}) /m

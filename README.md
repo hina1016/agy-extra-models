@@ -66,12 +66,7 @@
 | `shell` | 写进哪些 shell：`all`（默认，终端里的 agy 也生效）、`app`（只给 Antigravity 的 App）、`off`（不写，自己设置 `CLOUD_CODE_URL`） |
 | `orchestrator` | 你的模型担任哪些 Orchestrator 角色：`both`（默认）、`executors`（只当执行模型）、`off` |
 
-一般用不到的还有这几个：
-
-- `upstream`：Google Cloud Code 的地址。
-- `maxEntries`：最多追加多少个条目，每个档位算一个。
-- `apiProvider`：追加的条目声明的 apiProvider；改成 Google 系的值，会重新受 256K 上限约束。
-- `sessionHeader`：一个请求头的名字。设了以后，发给端点的请求会带上它，值是会话 id，网关可以据此把同一个会话留在同一个账号上，缓存更容易命中。
+一般用不到的还有 `upstream`：Google Cloud Code 的地址，以防 Google 换了地址而本项目还没来得及更新。
 
 ## 功能
 
@@ -100,7 +95,7 @@ agy-extra-models doctor --endpoint <地址> --model <模型> --key-file <只存�
 | 工具调用 | 不能添加：Antigravity 读写文件全靠工具 |
 | 工具结果回传 | 不能添加：工具结果按本地端点转发时的写法送回后，端点要能接着回答，否则每次调用工具之后都会出错。本地端点会把工具结果放进 user 回合，并给每个调用换回模型自己的签名 |
 | 调用 id | 提示：一轮里有多个调用时，结果可能对应错 |
-| 档位 | 被拒的档位不放进选择器；不起作用就只给一个条目 |
+| 档位 | 被拒的档位不放进选择器 |
 | 思考内容 | 提示：看不到思考过程，缓存效果可能变差 |
 
 ## 需要注意什么

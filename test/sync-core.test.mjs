@@ -57,6 +57,7 @@ test('the first sync copies the core alone and records the commit', () => {
   assert.equal(read(core, 'lib/a.mjs'), lines(...ten))
   assert.equal(exists(core, 'agent.js'), false, "magpie's row stays behind")
   assert.equal(exists(core, 'test/plugin.test.mjs'), false, "and so does its entry's test")
+  assert.equal(exists(core, 'package.json'), false, "and magpie's plugin manifest")
   assert.equal(JSON.parse(read(core, 'SOURCE.json')).commit, first)
 })
 

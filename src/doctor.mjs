@@ -132,8 +132,10 @@ export async function checkModel({ endpoint, key, model, levels = ['low', 'high'
     set('thoughts', 'skip')
     return verdict(model, results)
   }
-  // Each level is tried, as the picker offers each one; the lowest and the highest
-  // that answer are compared.
+  // Each level is tried, as the picker offers each one, and one the endpoint refuses
+  // is left out. The thinking the lowest and the highest that answer spend is only
+  // reported: it is too noisy to judge a level by (grok-4.7's real levels spent about
+  // the same, 2026-11-30).
   const puzzle = { contents: [{ role: 'user', parts: [{ text: PUZZLE }] }], generationConfig: { maxOutputTokens: 4096 } }
   const tried = []
   for (const level of levels) tried.push({ level, reply: await ask(target, puzzle, level) })
@@ -142,9 +144,7 @@ export async function checkModel({ endpoint, key, model, levels = ['low', 'high'
   const data = { refused, answered: answered.map(t => t.level) }
   if (answered.length) data.low = { level: answered[0].level, thoughts: spent(answered[0].reply) }
   if (answered.length > 1) data.high = { level: answered.at(-1).level, thoughts: spent(answered.at(-1).reply) }
-  const differs = !data.high || data.high.thoughts > data.low.thoughts
-  data.same = !differs
-  set('levels', !refused.length && differs ? 'pass' : 'warn', data)
+  set('levels', refused.length ? 'warn' : 'pass', data)
   const thoughts = answered.flatMap(t => t.reply.parts.filter(p => p.thought === true))
   set('thoughts', !answered.length ? 'skip' : thoughts.length ? 'pass' : 'warn', { count: thoughts.length })
   return verdict(model, results)

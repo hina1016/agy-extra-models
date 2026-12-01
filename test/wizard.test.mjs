@@ -84,12 +84,11 @@ test('setup: the endpoint, the key, the models; figures from the endpoint, model
       '922K', // gpt: window typed in
       '', // gpt: output from models.dev
       'low, high', // gpt: levels typed in
-      'n', // the levels made no difference: one entry
     ],
     listed: { models: [{ id: 'deepseek-v4-flash', context: 1000000, output: 384000 }, { id: 'gpt-6.1-sol' }], refused: false, gemini: { status: 200 }, openai: { status: 200 } },
     checks: {
-      'deepseek-v4-flash': ({ model }) => report(model, { levels: { status: 'warn', refused: [{ level: 'max', http: 400, error: 'unknown level' }], answered: ['low', 'high'], low: { level: 'low', thoughts: 90 }, high: { level: 'high', thoughts: 140 }, same: false } }),
-      'gpt-6.1-sol': ({ model }) => report(model, { levels: { status: 'warn', refused: [], answered: ['low', 'high'], low: { level: 'low', thoughts: 30 }, high: { level: 'high', thoughts: 30 }, same: true } }),
+      'deepseek-v4-flash': ({ model }) => report(model, { levels: { status: 'warn', refused: [{ level: 'max', http: 400, error: 'unknown level' }], answered: ['low', 'high'], low: { level: 'low', thoughts: 90 }, high: { level: 'high', thoughts: 140 } } }),
+      'gpt-6.1-sol': ({ model }) => report(model, { levels: { status: 'pass', refused: [], answered: ['low', 'high'], low: { level: 'low', thoughts: 30 }, high: { level: 'high', thoughts: 30 } } }),
     },
   })
   assert.equal(await h.run(['setup']), 0, h.out.join('\n'))
@@ -100,7 +99,7 @@ test('setup: the endpoint, the key, the models; figures from the endpoint, model
     endpoint: 'https://gw.example.com', on: true, port: 47390, shell: 'all', orchestrator: 'both', keyStamp: '2026-11-29T12:00:00.000Z',
     models: [
       { id: 'deepseek-v4-flash', name: 'DeepSeek V4 Flash', context: 1000000, output: 384000, levels: ['low', 'high'], from: { context: 'endpoint', output: 'endpoint', levels: 'models.dev', images: 'models.dev' }, checked: '2026-11-29T12:00:00.000Z' },
-      { id: 'gpt-6.1-sol', name: 'GPT-6.1 Sol', context: 922000, output: 128000, images: true, from: { context: 'you', output: 'models.dev', levels: 'you', images: 'models.dev' }, checked: '2026-11-29T12:00:00.000Z' },
+      { id: 'gpt-6.1-sol', name: 'GPT-6.1 Sol', context: 922000, output: 128000, levels: ['low', 'high'], images: true, from: { context: 'you', output: 'models.dev', levels: 'you', images: 'models.dev' }, checked: '2026-11-29T12:00:00.000Z' },
     ],
   })
   assert.equal(JSON.stringify(config).includes(KEY), false)

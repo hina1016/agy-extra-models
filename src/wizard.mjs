@@ -53,8 +53,6 @@ const T = {
     checking: id => `正在检查 ${id}（会花一点额度）…`,
     notAdded: (id, names) => `✗ ${id} 不添加：${names.join('、')}不通过。`,
     dropLevels: levels => `  被拒的档位不放进选择器：${levels.join(', ')}`,
-    keepLevels: '  各档位的思考量没有差别，档位可能不起作用。仍然分档位列出吗？[y/N] ',
-    oneEntry: '  只列一个条目，不分档位。',
     willAdd: id => `✓ ${id} 可以添加。`,
     nothing: '没有可以添加的模型，什么都没有改。',
     saved: (n, file) => `已写入配置：${n} 个模型（${file}）。`,
@@ -107,8 +105,6 @@ const T = {
     checking: id => `Checking ${id} (this uses a little quota)…`,
     notAdded: (id, names) => `✗ ${id} is not added: ${names.join(', ')} failed.`,
     dropLevels: levels => `  Refused levels stay out of the picker: ${levels.join(', ')}`,
-    keepLevels: '  The levels made no difference to the thinking: they may do nothing. List them as separate entries anyway? [y/N] ',
-    oneEntry: '  One entry, without levels.',
     willAdd: id => `✓ ${id} can be added.`,
     nothing: 'No model can be added; nothing was changed.',
     saved: (n, file) => `Configuration written: ${n} models (${file}).`,
@@ -310,11 +306,6 @@ async function chooseModels(ctx, { endpoint, key, listed, existing, flags }) {
       const refused = levels.refused.map(r => r.level)
       model.levels = model.levels.filter(l => !refused.includes(l))
       io.out(t.dropLevels(refused))
-    }
-    if (levels?.same && model.levels.length > 1 && !(await confirm(ctx, t.keepLevels))) {
-      model.levels = []
-      model.from.levels = 'you'
-      io.out(t.oneEntry)
     }
     model.checked = ctx.now().toISOString()
     io.out(t.willAdd(model.id))

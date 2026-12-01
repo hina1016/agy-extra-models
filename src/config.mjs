@@ -11,8 +11,9 @@ export const LEVEL = /^[a-z0-9_-]{1,20}$/
 export const SHELLS = ['all', 'app', 'off']
 export const ROLES = ['both', 'executors', 'off']
 const SOURCES = ['endpoint', 'you', 'models.dev']
-// The options passed on to the core as they are, for anyone who needs them.
-const ADVANCED = ['upstream', 'maxEntries', 'apiProvider', 'sessionHeader']
+// The one option passed on to the core as it is: Google's Cloud Code address, for
+// when it moves before this project does.
+const ADVANCED = ['upstream']
 
 // Where everything of one installation lives. A data folder other than the default
 // (tests, trials) gets a job and a keychain item of its own, and its job is not
@@ -127,14 +128,13 @@ export function stateOf(config) {
       id: m.id, name: m.name, context: m.context, output: m.output, images: m.images, efforts: m.levels,
     })),
   }
-  if (typeof config.sessionHeader === 'string' && config.sessionHeader) state.sessionHeader = config.sessionHeader
   return state
 }
 
 // The options the supervisor and the endpoint take (core/lib/paths.mjs optionsOf).
 export function optionsOf(config) {
   const options = { port: config.port, shell: config.shell, orchestrator: config.orchestrator, keyStamp: config.keyStamp }
-  for (const key of ['upstream', 'maxEntries', 'apiProvider']) if (config[key] !== undefined) options[key] = config[key]
+  if (config.upstream !== undefined) options.upstream = config.upstream
   return options
 }
 

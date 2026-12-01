@@ -66,12 +66,7 @@ The configuration is `~/.config/agy-extra-models/config.json`, which `setup`, `a
 | `shell` | Which shells are written to: `all` (the default; agy in a terminal too), `app` (Antigravity's app only), `off` (none; set `CLOUD_CODE_URL` yourself) |
 | `orchestrator` | Which Orchestrator roles your models are offered for: `both` (the default), `executors` (executor model only), `off` |
 
-Rarely needed:
-
-- `upstream`: Google Cloud Code's address.
-- `maxEntries`: the most entries to add, each reasoning level counting as one.
-- `apiProvider`: the apiProvider the added entries declare; a Google one brings back the 256K cap.
-- `sessionHeader`: the name of a request header. When set, requests to the endpoint carry it, with the conversation's id as its value, so a gateway can keep one conversation on one account and hit its cache more often.
+Rarely needed: `upstream`, Google Cloud Code's address, in case Google moves it before this project is updated.
 
 ## Features
 
@@ -100,7 +95,7 @@ agy-extra-models doctor --endpoint <address> --model <model> --key-file <a file 
 | Tool calls | Not added: Antigravity reads and writes files through tools |
 | Tool results sent back | Not added: sent tool results as the local endpoint passes them on, the endpoint has to answer, or every turn after a tool call fails. The local endpoint puts tool results in a user turn and gives each call its model's own signature again |
 | Call ids | A warning: with several calls in one turn, results may be matched to the wrong call |
-| Reasoning levels | Refused levels stay out of the picker; if levels change nothing, the model gets one entry |
+| Reasoning levels | Refused levels stay out of the picker |
 | Thoughts | A warning: the model's reasoning isn't shown, and caching may suffer |
 
 ## Things to know

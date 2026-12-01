@@ -175,22 +175,10 @@ test('a magpie model is served by magpie, without the Google token or Cloud Code
   const asked = magpie.at(-1)
   assert.equal(asked.path, '/v1beta/models/acme/gpt-6.2-sol:streamGenerateContent?alt=sse')
   assert.equal(asked.headers.authorization, 'Bearer agent-key')
-  assert.equal(asked.headers['x-magpie-session'], undefined, 'no session header for an endpoint that takes none')
+  assert.equal(asked.headers['x-magpie-session'], undefined, 'no session header: this project sends none')
   assert.deepEqual(Object.keys(asked.body).sort(), ['contents', 'generationConfig'])
   assert.deepEqual(asked.body.generationConfig, { maxOutputTokens: 100, thinkingConfig: { thinkingLevel: 'high', includeThoughts: true } })
   assert.equal(google.length, before, 'nothing went to Google')
-})
-
-test('the session header goes only to an endpoint that takes one', async () => {
-  writeState({ enabled: true, gatewayUrl: magpieUrl, gatewayKey: 'agent-key', models: MODELS, sessionHeader: 'x-magpie-session' })
-  try {
-    const response = await post('/v1internal:streamGenerateContent?alt=sse', envelope('extra-acme-gpt-6.2-sol-high'))
-    assert.equal(response.status, 200)
-    await response.text()
-    assert.equal(magpie.at(-1).headers['x-magpie-session'], 'agy--42')
-  } finally {
-    writeState({ enabled: true, gatewayUrl: magpieUrl, gatewayKey: 'agent-key', models: MODELS })
-  }
 })
 
 test('the history sent back to magpie carries magpie its signature again', async () => {

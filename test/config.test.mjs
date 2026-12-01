@@ -53,12 +53,13 @@ test('saving writes the configuration and the state the endpoint reads; the key 
   const dir = tmp()
   const places = placesOf({ AGY_NATIVE_DATA: dir }, dir)
   const config = saveConfig(places, {
-    endpoint: 'https://x.dev', sessionHeader: 'x-session', keyStamp: '2026-11-29T00:00:00.000Z',
+    endpoint: 'https://x.dev', sessionHeader: 'x-session', maxEntries: 5, apiProvider: 'API_PROVIDER_GOOGLE_GEMINI', // dropped: not settings
+    keyStamp: '2026-11-29T00:00:00.000Z',
     models: [{ id: 'kimi/k3.1-pro', name: 'Kimi K3.1 Pro', context: 1048576, output: 1048576, levels: ['low', 'high'], images: true, from: { context: 'models.dev' } }],
   })
   const state = JSON.parse(fs.readFileSync(places.state, 'utf8'))
   assert.deepEqual(state, {
-    enabled: true, gatewayUrl: 'https://x.dev', sessionHeader: 'x-session',
+    enabled: true, gatewayUrl: 'https://x.dev',
     models: [{ id: 'kimi/k3.1-pro', name: 'Kimi K3.1 Pro', context: 1048576, output: 1048576, images: true, efforts: ['low', 'high'] }],
   })
   assert.deepEqual(stateOf(config), state)

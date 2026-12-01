@@ -260,9 +260,6 @@ export function createProxy({ stateFile, dataDir, options: rawOptions = {}, log 
       authorization: `Bearer ${keyOf(state)}`,
       'user-agent': `${NAME}/${VERSION}`,
     }
-    // One conversation stays with the account that answered it while its cache is warm,
-    // for an endpoint that takes such a header (magpie's is x-magpie-session).
-    if (typeof request.sessionId === 'string' && request.sessionId && typeof state.sessionHeader === 'string' && state.sessionHeader) headers[state.sessionHeader] = `agy-${request.sessionId}`
     const controller = new AbortController()
     let finished = false
     res.on('close', () => {

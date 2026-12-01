@@ -121,12 +121,12 @@ test('an endpoint refusing the tool results is a hard fail', async () => {
   assert.deepEqual(report.failed, ['history'])
 })
 
-test('a refused level, levels that change nothing and missing thoughts each warn', async () => {
+test('a refused level and missing thoughts each warn; levels that spend the same thinking only report it', async () => {
   const refused = await run({ refuse: 'high' })
   assert.equal(refused.results.levels.status, 'warn')
   assert.deepEqual(refused.results.levels.refused.map(r => [r.level, r.http]), [['high', 400]])
   const flat = await run({ levelsIgnored: true, noThoughts: true })
-  assert.equal(flat.results.levels.status, 'warn')
+  assert.equal(flat.results.levels.status, 'pass', 'too noisy to judge a level by')
   assert.deepEqual([flat.results.levels.low.thoughts, flat.results.levels.high.thoughts], [30, 30])
   assert.equal(flat.results.thoughts.status, 'warn')
   assert.equal(flat.usable, true)

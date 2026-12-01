@@ -18,7 +18,6 @@
     "lib/signatures.mjs": "ed549019a98b2ecf0a124e4905fc4264169b91aee2f102d93817682fe558037b",
     "lib/supervisor.mjs": "5f340551d43654592125390a522ac1c941ae048fdb8eb8ed3c2be1201694c9d1",
     "lib/upstream.mjs": "429dcbf4a41d86539c107009ba7d32c809f354f0b8340ac0640fe353045f90ae",
-    "package.json": "dfae217dbbf6cacb183965e3025e7a9193b42c4ca6759af530dfaa443e67dfad",
     "test/callers.test.mjs": "512865a86a6b5b3bf1422ef886c9508a749314903a026f9a244aa6a253560509",
     "test/catalog.test.mjs": "0210982c4a384f92f07d4304ce6b3d5789a8d4fb34ad1427f37d668fae109579",
     "test/daemon.test.mjs": "75dfba02437791897ccaa8bad1a6f6a14c288659be51c05e82b164d0c9cf2095",
