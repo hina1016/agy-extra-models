@@ -10,6 +10,7 @@ import net from 'node:net'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { claimSuccession, waitingSuccessor, SUCCESSOR_LOCK } from '../lib/handover.mjs'
+import { request } from './request.mjs'
 
 const DAEMON = fileURLToPath(new URL('../daemon.mjs', import.meta.url))
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -102,7 +103,7 @@ test('an endpoint asked to hand over finishes its requests, and goes only once i
     for (const child of children) child.kill()
     google.close()
   })
-  const health = () => fetch(`http://127.0.0.1:${port}/__agy-native/health`).then(r => r.json()).catch(() => undefined)
+  const health = () => request(`http://127.0.0.1:${port}/__agy-native/health`).then(r => r.json()).catch(() => undefined)
   const token = () => fs.readFileSync(path.join(data, 'control.token'), 'utf8').trim()
 
   const first = start()
@@ -111,16 +112,16 @@ test('an endpoint asked to hand over finishes its requests, and goes only once i
   assert.equal(up.handover, true)
   assert.equal(up.leaving, false)
 
-  const denied = await fetch(`http://127.0.0.1:${port}/__agy-native/handover`, { method: 'POST', headers: { 'x-agy-native-token': 'wrong' } })
+  const denied = await request(`http://127.0.0.1:${port}/__agy-native/handover`, { method: 'POST', headers: { 'x-agy-native-token': 'wrong' } })
   assert.equal(denied.status, 403)
-  const asked = await fetch(`http://127.0.0.1:${port}/__agy-native/handover`, { method: 'POST', headers: { 'x-agy-native-token': token() } })
+  const asked = await request(`http://127.0.0.1:${port}/__agy-native/handover`, { method: 'POST', headers: { 'x-agy-native-token': token() } })
   assert.equal(asked.status, 202)
   await sleep(700)
   const alone = await health()
   assert.equal(alone.pid, first.pid, 'with no successor waiting, it stays')
   assert.equal(alone.leaving, true)
 
-  const stream = fetch(`http://127.0.0.1:${port}/v1internal:streamGenerateContent?alt=sse`, {
+  const stream = request(`http://127.0.0.1:${port}/v1internal:streamGenerateContent?alt=sse`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: 'gemini-x', request: { contents: [] } }),
   }).then(r => r.text())
   await waitFor(async () => (await health())?.inFlight === 1)

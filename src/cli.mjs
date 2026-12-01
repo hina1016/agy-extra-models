@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { KEY_ENV, VERSION } from '../core/lib/paths.mjs'
+import { askLocal } from '../core/lib/local.mjs'
 import { checkModel } from './doctor.mjs'
 import { languageOf, render } from './report.mjs'
 import { placesOf } from './config.mjs'
@@ -121,7 +122,7 @@ export function contextOf(io, overrides = {}) {
     keychain: { read: service => readKey(service), store: (service, key) => storeKey(service, key), delete: service => deleteKey(service) },
     launchd: { install: job => installJob(job), remove: job => removeJob(job), state: job => jobState(job) },
     health: port => endpointHealth(port),
-    fetchImpl: fetch,
+    askLocal,
     listModels: args => listModels(args),
     loadModelsDev: () => loadModelsDev({ cacheFile: path.join(places.dir, 'models.dev.json') }),
     checkModel: args => checkModel(args),

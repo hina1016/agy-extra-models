@@ -1,65 +1,26 @@
-// The fixes this project made to the core it took from magpie-agy-native, each against
-// what the language server was seen to do (captured with agy on 2026-11-29, measured
-// on 2026-11-30): the stand-in signature comes back re-encoded, tool results come in
-// a "model" turn, and an entry's declared output moves its compaction point.
+// The core as this project changed it and runs it, tested against what the language
+// server was seen to do (captured with agy on 2026-11-29, measured on 2026-11-30).
+// magpie-agy-native took two of the fixes in 0.1.10, the re-encoded stand-in and tool
+// results in a "model" turn, and its tests in core/test cover them. Left here are the
+// declared output, which moves an entry's compaction point and is this project's own,
+// and those two fixes run through the local endpoint with the key only in the
+// environment, the way this project runs it.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { SignatureVault, PLACEHOLDER_SIGNATURE, isStandIn } from '../core/lib/signatures.mjs'
-import { magpieRequest, toolResultsFromUser } from '../core/lib/gemini.mjs'
+import { PLACEHOLDER_SIGNATURE } from '../core/lib/signatures.mjs'
 import { injectCatalogue, MAX_DECLARED_OUTPUT } from '../core/lib/catalog.mjs'
 import { groupsFor } from '../core/lib/models.mjs'
 import { PlaceholderPool } from '../core/lib/placeholders.mjs'
 import { createProxy } from '../core/lib/proxy.mjs'
+import { request } from '../core/test/request.mjs'
 
 // What the language server hands back for the stand-in: the same bytes, in standard base64.
 const RE_ENCODED = 'skip/thought/signature/validator'
 const call = (id, name = 'read_file', args = { Path: `/w/${id}` }) => ({ id, name, args })
-
-test('the stand-in is found in either spelling of base64, and nothing else is', () => {
-  assert.equal(Buffer.from(PLACEHOLDER_SIGNATURE, 'base64url').toString('base64'), RE_ENCODED, 'what the language server does to it')
-  for (const s of [PLACEHOLDER_SIGNATURE, RE_ENCODED, `${RE_ENCODED}==`]) assert.equal(isStandIn(s), true, s)
-  for (const s of ['skip_thought_signature', 'REAL-SIG', '', undefined, 42]) assert.equal(isStandIn(s), false, String(s))
-})
-
-test('a call handed back with the re-encoded stand-in gets its own signature again', () => {
-  const vault = new SignatureVault(null)
-  const reply = [{ functionCall: call('c1'), thoughtSignature: 'REAL-1' }, { functionCall: call('c2') }]
-  vault.hide(reply)
-  assert.ok(reply.every(p => p.thoughtSignature === PLACEHOLDER_SIGNATURE))
-  const history = [{ role: 'model', parts: [{ functionCall: call('c1'), thoughtSignature: RE_ENCODED }, { functionCall: call('c2'), thoughtSignature: RE_ENCODED }] }]
-  assert.deepEqual(vault.restore(history), { restored: 1, dropped: 1 })
-  assert.equal(history[0].parts[0].thoughtSignature, 'REAL-1')
-  assert.equal('thoughtSignature' in history[0].parts[1], false, 'nothing behind it: dropped, never sent on')
-  // a reply that carries the re-encoded stand-in itself is not mistaken for a signature
-  vault.hide([{ functionCall: call('c3'), thoughtSignature: RE_ENCODED }])
-  const again = [{ parts: [{ functionCall: call('c3'), thoughtSignature: PLACEHOLDER_SIGNATURE }] }]
-  vault.restore(again)
-  assert.equal('thoughtSignature' in again[0].parts[0], false)
-})
-
-test('tool results go to the endpoint from the user; the rest of the history is left as it is', () => {
-  const contents = [
-    { role: 'user', parts: [{ text: 'read both' }] },
-    { role: 'model', parts: [{ text: 'Reading.' }, { functionCall: call('c1') }] },
-    { role: 'model', parts: [{ functionResponse: { id: 'c1', name: 'read_file', response: { output: 'x' } } }] },
-    { role: 'model', parts: [{ text: 'and one more' }, { functionResponse: { id: 'c2', name: 'read_file', response: { output: 'y' } } }] },
-    { role: 'user', parts: [{ functionResponse: { id: 'c3', name: 'read_file', response: { output: 'z' } } }] },
-  ]
-  const before = structuredClone(contents)
-  const out = toolResultsFromUser(contents)
-  assert.deepEqual(out.map(c => [c.role, c.parts.map(p => Object.keys(p)[0]).join('+')]), [
-    ['user', 'text'], ['model', 'text+functionCall'], ['user', 'functionResponse'],
-    ['model', 'text'], ['user', 'functionResponse'], ['user', 'functionResponse'],
-  ])
-  assert.deepEqual(contents, before, 'what was passed in is not changed')
-  const request = { contents: before, generationConfig: { maxOutputTokens: 100 } }
-  assert.equal(magpieRequest(request).contents[2].role, 'user')
-  assert.equal(request.contents[2].role, 'model')
-})
 
 test('an entry declares its own output up to 64K and half its window', () => {
   const families = groupsFor([
@@ -107,10 +68,10 @@ test('through the local endpoint: the re-encoded stand-in and a "model" turn of 
     gateway.close()
   })
   process.env.AGY_EXTRA_MODELS_KEY ||= 'sk-fixes-0123456789'
-  const post = request => fetch(`http://127.0.0.1:${port}/v1internal:streamGenerateContent?alt=sse`, {
+  const post = turn => request(`http://127.0.0.1:${port}/v1internal:streamGenerateContent?alt=sse`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: 'Bearer GOOGLE' },
-    body: JSON.stringify({ model: 'extra-acme-chat', project: 'p', requestType: 'agent', request }),
+    body: JSON.stringify({ model: 'extra-acme-chat', project: 'p', requestType: 'agent', request: turn }),
   }).then(r => r.text())
   const first = await post({ contents: [{ role: 'user', parts: [{ text: 'read it' }] }] })
   assert.ok(first.includes(PLACEHOLDER_SIGNATURE), 'the language server is given the stand-in')

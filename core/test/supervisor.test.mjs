@@ -7,6 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import net from 'node:net'
 import { startSupervisor, compareVersions } from '../lib/supervisor.mjs'
+import { request } from './request.mjs'
 
 test('compareVersions orders plugin versions', () => {
   assert.equal(compareVersions('0.1.1', '0.1.0'), 1)
@@ -32,7 +33,7 @@ async function waitFor(check, ms = 8000) {
   }
 }
 
-const health = port => fetch(`http://127.0.0.1:${port}/__agy-native/health`).then(r => r.json()).catch(() => undefined)
+const health = port => request(`http://127.0.0.1:${port}/__agy-native/health`).then(r => r.json()).catch(() => undefined)
 
 test('the row switched on starts the endpoint and the block; switched off takes the block out', async t => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-home-'))
@@ -69,7 +70,7 @@ test('the row switched on starts the endpoint and the block; switched off takes 
 
   // a second supervisor (another plugin host) finds the endpoint there and starts no other
   const token = fs.readFileSync(path.join(data, 'control.token'), 'utf8').trim()
-  const bye = await fetch(`http://127.0.0.1:${port}/__agy-native/exit`, { method: 'POST', headers: { 'x-agy-native-token': token } })
+  const bye = await request(`http://127.0.0.1:${port}/__agy-native/exit`, { method: 'POST', headers: { 'x-agy-native-token': token } })
   assert.equal(bye.status, 204)
   await waitFor(async () => !(await health(port)))
   assert.ok(logs.some(line => line.includes('started the agy-extra-models endpoint')), logs.join('\n'))

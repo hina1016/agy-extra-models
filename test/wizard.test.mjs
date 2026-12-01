@@ -14,7 +14,7 @@ import { slimModelsDev } from '../src/metadata.mjs'
 import { scriptedPrompter, terminalPrompter } from '../src/prompt.mjs'
 import { parsePick, parseTokens } from '../src/wizard.mjs'
 import { NAME, MAGPIE_NAME, VERSION } from '../core/lib/paths.mjs'
-import { BEGIN, blockFor } from '../core/lib/shell.mjs'
+import { BEGIN, blockFor, withBlock } from '../core/lib/shell.mjs'
 
 const KEY = 'sk-wizard-0123456789'
 const DEV = slimModelsDev({
@@ -162,7 +162,7 @@ test('off switches off and takes the block out; on loads it again; remove drops 
   h.keychain.set(h.places.service, KEY)
   saveConfig(h.places, { endpoint: 'https://gw.example.com', models: [{ id: 'a', context: 128000 }, { id: 'b', context: 128000 }] })
   const zshrc = path.join(h.home, '.zshrc')
-  fs.writeFileSync(zshrc, `# mine\n${blockFor('sh', 47390)}`)
+  fs.writeFileSync(zshrc, withBlock('# mine\n', blockFor('sh', 47390)))
   assert.equal(await h.run(['off']), 0)
   assert.equal(fs.readFileSync(zshrc, 'utf8'), '# mine\n')
   assert.equal(readConfig(h.places).config.on, false)

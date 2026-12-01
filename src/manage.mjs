@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { NAME, MAGPIE_NAME, VERSION, DEFAULT_PORT, HEALTH_PATH, EXIT_PATH, readJSON, writeJSON } from '../core/lib/paths.mjs'
 import { BEGIN, allProfiles, applyBlock } from '../core/lib/shell.mjs'
+import { askLocal } from '../core/lib/local.mjs'
 import { readConfig, saveConfig } from './config.mjs'
 
 const MAGPIE_BEGIN = '# >>> magpie-agy-native >>>'
@@ -124,15 +125,13 @@ function stampOf(health) {
   }
 }
 
-export async function endpointHealth(port, fetchImpl = fetch) {
-  try {
-    const response = await fetchImpl(`http://127.0.0.1:${port}${HEALTH_PATH}`, { signal: AbortSignal.timeout(1500) })
-    if (!response.ok) return { other: true }
-    const body = await response.json().catch(() => undefined)
-    return body && typeof body === 'object' ? { ...body, port } : { other: true }
-  } catch {
-    return undefined
-  }
+// Asked over node:http (askLocal), as the supervisor asks: the endpoint refuses Node's
+// fetch, which adds Sec-Fetch-Mode, as a browser's request.
+export async function endpointHealth(port, ask = askLocal) {
+  const reply = await ask(port, HEALTH_PATH)
+  if (!reply) return undefined
+  if (reply.status < 200 || reply.status > 299) return { other: true }
+  return reply.json && typeof reply.json === 'object' ? { ...reply.json, port } : { other: true }
 }
 
 // Asks the endpoint to stop now, and waits until it has.
@@ -141,7 +140,7 @@ export async function stopEndpoint(ctx, port) {
   try {
     token = fs.readFileSync(path.join(ctx.places.dir, 'control.token'), 'utf8').trim()
   } catch {}
-  await ctx.fetchImpl(`http://127.0.0.1:${port}${EXIT_PATH}`, { method: 'POST', headers: { 'x-agy-native-token': token }, signal: AbortSignal.timeout(1500) }).catch(() => {})
+  await ctx.askLocal(port, EXIT_PATH, { method: 'POST', headers: { 'x-agy-native-token': token, 'content-length': '0' } })
   return ctx.waitFor(async () => !(await ctx.health(port)), 6000)
 }
 

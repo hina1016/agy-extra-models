@@ -1,5 +1,6 @@
 // The local Cloud Code endpoint Antigravity's language server is pointed at with
-// CLOUD_CODE_URL. Requests go on to Google unchanged, with three exceptions:
+// CLOUD_CODE_URL. Requests go on to Google with their bodies unchanged (sent again by
+// the endpoint's own fetch, upstream.mjs), with three exceptions:
 //
 // - v1internal:fetchAvailableModels: magpie's models are added to Google's catalogue,
 //   whose own entries stay as they are (catalog.mjs);
@@ -74,24 +75,34 @@ function causeOf(error) {
   return error?.cause?.code || error?.code || error?.cause?.message || error?.message || String(error)
 }
 
-// Antigravity's language server, agy and the plugin itself name the endpoint by its
-// loopback address and send no Origin. What a browser sends does: every POST carries
-// Origin, and Chrome, Firefox and Safari add Sec-Fetch-Site to every request. A page
-// behind a name rebound to 127.0.0.1 sends that name as Host. (Node's fetch adds
-// Sec-Fetch-Mode, so that header tells nothing.)
-const LOOPBACK_NAMES = new Set(['127.0.0.1', 'localhost', '[::1]'])
+// Antigravity's language server and agy (Go clients) name the endpoint by the address
+// in CLOUD_CODE_URL, 127.0.0.1 and its port, and send none of a browser's marks; their
+// requests carry Content-Type application/json (both seen through a recording port,
+// 2026-11-29 and 2026-12-01). The plugin's own requests go through node:http
+// (local.mjs), which adds nothing either. A browser's requests do carry the marks:
+// Origin on every POST, Sec-Fetch-* on every request to loopback in Chrome, Firefox
+// and Safari, and a page behind a name rebound to 127.0.0.1 sends that name as Host.
+// A browser can POST without asking first only as text/plain, a form or no type at
+// all, so a generation has to be JSON as well.
+const LOOPBACK_NAMES = ['127.0.0.1', 'localhost']
 
-function hostnameOf(host) {
-  const value = String(host ?? '').trim().toLowerCase()
-  if (value.startsWith('[')) return value.slice(0, value.indexOf(']') + 1)
-  return value.replace(/:\d*$/, '')
+function isJSON(contentType) {
+  return String(contentType ?? '').split(';')[0].trim().toLowerCase() === 'application/json'
 }
 
-// Why a request is refused, or undefined when it may be served.
-export function callerRefusal(headers = {}) {
-  if (!LOOPBACK_NAMES.has(hostnameOf(headers.host))) return `Host ${JSON.stringify(String(headers.host ?? ''))}`
+const canonical = name => name.replace(/(^|-)([a-z])/g, (_, dash, letter) => dash + letter.toUpperCase())
+
+// Why a request is refused, or undefined when it may be served. port: the port the
+// endpoint listens on, which Host has to name; pathname: the path asked for.
+export function callerRefusal(headers = {}, { port, pathname = '' } = {}) {
+  const host = String(headers.host ?? '').trim().toLowerCase()
+  if (!LOOPBACK_NAMES.some(name => host === `${name}:${port}`)) return `Host ${JSON.stringify(String(headers.host ?? ''))}`
   if (headers.origin !== undefined) return `Origin ${JSON.stringify(String(headers.origin))}`
-  if (headers['sec-fetch-site'] !== undefined) return `Sec-Fetch-Site ${JSON.stringify(String(headers['sec-fetch-site']))}`
+  const mark = Object.keys(headers).filter(name => name.startsWith('sec-fetch-')).sort()[0]
+  if (mark) return `${canonical(mark)} ${JSON.stringify(String(headers[mark]))}`
+  if (GENERATE_PATH.test(pathname) && !isJSON(headers['content-type'])) {
+    return `Content-Type ${JSON.stringify(String(headers['content-type'] ?? ''))} on a generation`
+  }
   return undefined
 }
 
@@ -337,14 +348,14 @@ export function createProxy({ stateFile, dataDir, options: rawOptions = {}, log 
   }
 
   async function handle(req, res) {
-    const refused = callerRefusal(req.headers)
+    const url = req.url || '/'
+    const refused = callerRefusal(req.headers, { port: server.address()?.port, pathname: pathOf(url) })
     if (refused) {
       // once for each kind of caller, not for every request it makes
       logChange('refused', 'warn', `refused a request with ${refused}: only Antigravity and agy on this computer may use ${NAME}`)
       sendError(res, 403, `${NAME} serves only Antigravity and agy on this computer`)
       return
     }
-    const url = req.url || '/'
     if (!url.startsWith('/') || url.startsWith('//')) {
       sendError(res, 400, 'only Cloud Code paths are served here')
       return

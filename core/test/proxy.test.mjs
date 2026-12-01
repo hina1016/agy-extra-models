@@ -9,6 +9,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { createProxy, callerRefusal } from '../lib/proxy.mjs'
 import { PLACEHOLDER_SIGNATURE } from '../lib/signatures.mjs'
+import { ID_PREFIX } from '../lib/models.mjs'
+import { request } from './request.mjs'
 
 const CATALOGUE = {
   models: {
@@ -52,22 +54,10 @@ function events(text) {
   return text.split(/\r?\n\r?\n/).filter(Boolean).map(block => JSON.parse(block.replace(/^data: /, '')))
 }
 function post(pathname, body, headers = {}) {
-  return fetch(base + pathname, {
+  return request(base + pathname, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: 'Bearer GOOGLE-TOKEN', ...headers },
     body: JSON.stringify(body),
-  })
-}
-// A request with headers fetch won't let a test choose (Host, Origin).
-function raw(port, pathname, headers = {}, body = '{}') {
-  return new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port, path: pathname, method: 'POST', headers: { 'content-type': 'application/json', ...headers } }, res => {
-      let text = ''
-      res.on('data', chunk => { text += chunk })
-      res.on('end', () => resolve({ status: res.statusCode, text }))
-    })
-    req.on('error', reject)
-    req.end(body)
   })
 }
 const envelope = (model, request = {}) => ({
@@ -218,6 +208,30 @@ test('the history sent back to magpie carries magpie its signature again', async
   assert.equal(asked.body.generationConfig.thinkingConfig.thinkingLevel, 'low')
 })
 
+// As agy's language server was seen to send it (2026-11-29): the stand-in comes back
+// re-encoded in standard base64, and the tool results in a "model" content.
+test('the history as the language server really sends it reaches magpie fixed', async () => {
+  const RE_ENCODED = 'skip/thought/signature/validator'
+  const id = `${ID_PREFIX}acme-gpt-6.2-sol-high`
+  const first = await post('/v1internal:streamGenerateContent?alt=sse', envelope(id))
+  assert.ok((await first.text()).includes(PLACEHOLDER_SIGNATURE), 'the language server is given the stand-in')
+  const results = [{ functionResponse: { id: 'c1', name: 'view_file', response: { output: 'x' } } }]
+  const response = await post('/v1internal:streamGenerateContent?alt=sse', envelope(id, {
+    contents: [
+      { role: 'user', parts: [{ text: 'hi' }] },
+      { role: 'model', parts: [{ text: 'Hello' }, { functionCall: { id: 'c1', name: 'view_file', args: { path: 'a' } }, thoughtSignature: RE_ENCODED }] },
+      { role: 'model', parts: results },
+    ],
+  }))
+  assert.equal(response.status, 200)
+  await response.text()
+  const asked = magpie.at(-1).body
+  assert.deepEqual(asked.contents.map(c => c.role), ['user', 'model', 'user'])
+  assert.equal(asked.contents[1].parts[1].thoughtSignature, 'REAL-SIG', "the model's own signature, put back")
+  assert.deepEqual(asked.contents[2].parts, results, 'the tool results, from the user')
+  assert.equal(JSON.stringify(asked).includes(RE_ENCODED), false, 'the re-encoded stand-in never reaches magpie')
+})
+
 test('a model without levels runs at its own default, unasked', async () => {
   const response = await post('/v1internal:generateContent', envelope('extra-deepseek-v4-pro'))
   assert.equal(response.status, 200)
@@ -249,7 +263,7 @@ test("magpie's refusal reaches the language server as a status it doesn't retry"
 test('other Cloud Code calls pass through', async () => {
   const response = await post('/v1internal:loadCodeAssist', { metadata: {} })
   assert.deepEqual(await response.json(), { ok: 'google' })
-  const health = await (await fetch(base + '/__agy-native/health')).json()
+  const health = await (await request(base + '/__agy-native/health')).json()
   assert.equal(health.name, 'agy-extra-models')
   assert.equal(health.connected, true)
   assert.equal(health.models, 3)
@@ -292,54 +306,36 @@ test('magpie down: a clear error, Google still reachable', async () => {
 
 test('the exit route needs the token', async () => {
   for (const headers of [{}, { 'x-agy-native-token': 'wrong' }, { 'x-agy-native-token': 'secreT' }]) {
-    const response = await fetch(base + '/__agy-native/exit', { method: 'POST', headers })
+    const response = await request(base + '/__agy-native/exit', { method: 'POST', headers })
     assert.equal(response.status, 403, JSON.stringify(headers))
   }
 })
 
+// What a request is refused for; test/callers.test.mjs sends each through the endpoint.
 test('callerRefusal names what gives a web page away', () => {
-  for (const host of ['127.0.0.1:47390', 'localhost:47390', 'LOCALHOST', '[::1]:47390', '127.0.0.1'])
-    assert.equal(callerRefusal({ host }), undefined, host)
-  assert.equal(callerRefusal({ host: 'evil.example:47390' }), 'Host "evil.example:47390"')
-  assert.equal(callerRefusal({ host: '127.0.0.1.nip.io' }), 'Host "127.0.0.1.nip.io"')
-  assert.equal(callerRefusal({ host: '[::1' }), 'Host "[::1"')
-  assert.equal(callerRefusal({}), 'Host ""')
-  assert.equal(callerRefusal({ host: '127.0.0.1:1', origin: 'null' }), 'Origin "null"')
-  assert.equal(callerRefusal({ host: '127.0.0.1:1', 'sec-fetch-site': 'cross-site' }), 'Sec-Fetch-Site "cross-site"')
-  // Node's own fetch sends Sec-Fetch-Mode: that alone is no browser
-  assert.equal(callerRefusal({ host: '127.0.0.1:1', 'sec-fetch-mode': 'cors' }), undefined)
-})
-
-test('a web page is refused before anything reaches Google or magpie', async () => {
-  const lines = []
-  const guarded = createProxy({
-    stateFile, dataDir: path.join(dir, 'data-guard'), options: { upstream: googleUrl },
-    log: (level, message) => lines.push(`${level} ${message}`),
-  })
-  const { port } = await guarded.listen(0)
-  try {
-    const before = { google: google.length, magpie: magpie.length }
-    const turn = JSON.stringify(envelope('extra-deepseek-v4-pro'))
-    const generate = '/v1internal:streamGenerateContent?alt=sse'
-    for (let i = 0; i < 2; i++) {
-      const { status, text } = await raw(port, generate, { origin: 'https://evil.example' }, turn)
-      assert.equal(status, 403)
-      assert.match(JSON.parse(text).error.message, /serves only Antigravity and agy on this computer/)
-    }
-    // once for each kind of caller, not for every request
-    assert.equal(lines.filter(l => l.includes('refused a request with Origin "https://evil.example"')).length, 1)
-    for (const headers of [{ 'sec-fetch-site': 'cross-site' }, { host: 'evil.example' }, { host: `rebound.example:${port}` }]) {
-      const { status } = await raw(port, generate, headers, turn)
-      assert.equal(status, 403, JSON.stringify(headers))
-    }
-    assert.deepEqual({ google: google.length, magpie: magpie.length }, before)
-    for (const host of [`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]) {
-      const { status } = await raw(port, '/v1internal:loadCodeAssist', { host })
-      assert.equal(status, 200, host)
-    }
-  } finally {
-    await guarded.close()
-  }
+  const generate = '/v1internal:streamGenerateContent'
+  const at = { port: 47390, pathname: generate }
+  const json = { 'content-type': 'application/json' }
+  for (const host of ['127.0.0.1:47390', 'localhost:47390', 'LOCALHOST:47390', ' 127.0.0.1:47390 '])
+    assert.equal(callerRefusal({ host, ...json }, at), undefined, host)
+  for (const host of ['127.0.0.1', '127.0.0.1:1', 'localhost:47391', '[::1]:47390', 'x.localhost:47390', 'evil.example:47390', '127.0.0.1.nip.io:47390', 'localhost.:47390'])
+    assert.equal(callerRefusal({ host, ...json }, at), `Host ${JSON.stringify(host)}`, host)
+  assert.equal(callerRefusal(json, at), 'Host ""')
+  assert.equal(callerRefusal({ host: '127.0.0.1:47390' }), 'Host "127.0.0.1:47390"', 'no port given: nothing passes')
+  const loopback = { host: '127.0.0.1:47390', ...json }
+  assert.equal(callerRefusal({ ...loopback, origin: 'null' }, at), 'Origin "null"')
+  assert.equal(callerRefusal({ ...loopback, origin: 'http://127.0.0.1:47390' }, at), 'Origin "http://127.0.0.1:47390"')
+  assert.equal(callerRefusal({ ...loopback, 'sec-fetch-site': 'cross-site' }, at), 'Sec-Fetch-Site "cross-site"')
+  // what Node's own fetch adds, and what every browser sends
+  assert.equal(callerRefusal({ ...loopback, 'sec-fetch-mode': 'cors' }, at), 'Sec-Fetch-Mode "cors"')
+  assert.equal(callerRefusal({ ...loopback, 'sec-fetch-dest': 'empty' }, at), 'Sec-Fetch-Dest "empty"')
+  // a generation has to be JSON: a browser posts text/plain, a form or no type without asking first
+  assert.equal(callerRefusal({ ...loopback, 'content-type': 'application/json; charset=utf-8' }, at), undefined)
+  assert.equal(callerRefusal({ ...loopback, 'content-type': 'Application/JSON' }, at), undefined)
+  assert.equal(callerRefusal({ ...loopback, 'content-type': 'text/plain' }, at), 'Content-Type "text/plain" on a generation')
+  assert.equal(callerRefusal({ host: '127.0.0.1:47390' }, at), 'Content-Type "" on a generation')
+  assert.equal(callerRefusal({ host: '127.0.0.1:47390' }, { port: 47390, pathname: '/v1internal:generateContent' }), 'Content-Type "" on a generation')
+  assert.equal(callerRefusal({ host: '127.0.0.1:47390' }, { port: 47390, pathname: '/__agy-native/health' }), undefined, "the plugin's own health check")
 })
 
 test('the catalogue and role lines are written when they change, not at every fetch', async () => {
@@ -350,7 +346,7 @@ test('the catalogue and role lines are written when they change, not at every fe
   })
   const { port } = await quiet.listen(0)
   try {
-    const ask = pathname => fetch(`http://127.0.0.1:${port}${pathname}`, { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } }).then(r => r.text())
+    const ask = pathname => request(`http://127.0.0.1:${port}${pathname}`, { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } }).then(r => r.text())
     for (let i = 0; i < 3; i++) {
       await ask('/v1internal:fetchAvailableModels')
       await ask('/v1internal:listExperiments')

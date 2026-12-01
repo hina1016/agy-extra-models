@@ -9,7 +9,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { runSupervisor } from '../src/runner.mjs'
 import { placesOf, saveConfig } from '../src/config.mjs'
-import { KEY_ENV, VERSION } from '../core/lib/paths.mjs'
+import { KEY_ENV, VERSION, readJSON, writeJSON } from '../core/lib/paths.mjs'
+import { BEGIN } from '../core/lib/shell.mjs'
+import { request } from '../core/test/request.mjs'
 
 const KEY = 'sk-runner-0123456789'
 
@@ -47,8 +49,10 @@ test('state follows the configuration; a new key or new options start the superv
   const reads = []
   const { start, starts } = fakeStart()
   const logs = []
+  // The watcher can miss an edit made just as it starts (macOS FSEvents); the periodic
+  // check catches it then, as it does when launchd runs it.
   const runner = runSupervisor({
-    env, home, start, checkEvery: 60000, versionOnDisk: () => VERSION,
+    env, home, start, checkEvery: 1000, versionOnDisk: () => VERSION,
     readKey: service => (reads.push(service), { key }), log: (level, message) => logs.push(`${level} ${message}`),
   })
   t.after(runner.stop)
@@ -144,9 +148,9 @@ test('for real: the endpoint serves a model with the key from the keychain, whic
       process.kill(Number(fs.readFileSync(path.join(dir, 'daemon.pid'), 'utf8')))
     } catch {}
   })
-  const health = await waitFor(() => fetch(`http://127.0.0.1:${port}/__agy-native/health`).then(r => r.json()).then(h => (h.connected ? h : undefined)).catch(() => undefined))
+  const health = await waitFor(() => request(`http://127.0.0.1:${port}/__agy-native/health`).then(r => r.json()).then(h => (h.connected ? h : undefined)).catch(() => undefined))
   assert.equal(health.models, 1)
-  const reply = await fetch(`http://127.0.0.1:${port}/v1internal:streamGenerateContent?alt=sse`, {
+  const reply = await request(`http://127.0.0.1:${port}/v1internal:streamGenerateContent?alt=sse`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: 'Bearer GOOGLE-TOKEN' },
     body: JSON.stringify({ model: 'extra-acme-chat-1', project: 'p', request: { contents: [{ role: 'user', parts: [{ text: 'ping' }] }] } }),
@@ -159,4 +163,51 @@ test('for real: the endpoint serves a model with the key from the keychain, whic
     if (fs.statSync(full).isFile()) assert.equal(fs.readFileSync(full, 'utf8').includes(KEY), false, `${file} has the key`)
   }
   assert.equal(fs.existsSync(path.join(home, '.zshrc')), false, 'shell off: no profile written')
+})
+
+// The endpoint checks the state once a minute (AGY_NATIVE_CHECK_MS here) and takes its
+// own shell block out once it has been off for two checks. Run as launchd runs it, the
+// key is in its environment only, never in state.json, so on must stay on.
+test('for real: with the key only in its environment, the endpoint keeps its block while on, and takes it out itself once off', async t => {
+  const { home, dir, env, places } = setUp()
+  env.SHELL = '/bin/zsh'
+  env.AGY_NATIVE_CHECK_MS = '100'
+  const port = await freePort()
+  saveConfig(places, {
+    endpoint: 'http://127.0.0.1:9', port, shell: 'all', keyStamp: 'one', upstream: 'http://127.0.0.1:9',
+    models: [{ id: 'acme/chat-1', name: 'Chat 1', context: 200000, output: 8192 }],
+  })
+  const runner = runSupervisor({ env, home, checkEvery: 60000, versionOnDisk: () => VERSION, readKey: () => ({ key: KEY }), log: () => {} })
+  t.after(() => {
+    runner.stop()
+    try {
+      process.kill(Number(fs.readFileSync(path.join(dir, 'daemon.pid'), 'utf8')))
+    } catch {}
+  })
+  const zshrc = path.join(home, '.zshrc')
+  const hasBlock = () => fs.existsSync(zshrc) && fs.readFileSync(zshrc, 'utf8').includes(BEGIN)
+  const health = () => request(`http://127.0.0.1:${port}/__agy-native/health`).then(r => r.json()).catch(() => undefined)
+  const up = await waitFor(async () => {
+    const h = await health()
+    return h?.connected && hasBlock() ? h : undefined
+  })
+  const state = readJSON(places.state, {})
+  assert.equal(state.enabled, true)
+  assert.equal('gatewayKey' in state, false, 'no key in state.json')
+  const made = path.join(dir, 'backups', `zshrc.${path.basename(home)}.made-by-agy-native`)
+  assert.equal(fs.existsSync(made), true, 'the supervisor made the profile, and marked it so')
+
+  await new Promise(r => setTimeout(r, 1000)) // ten of the endpoint's checks
+  assert.equal(hasBlock(), true, 'the block stays while on')
+  assert.equal((await health()).pid, up.pid)
+
+  // switched off with no supervisor left to take the block out: the endpoint does
+  runner.stop()
+  writeJSON(places.state, { ...state, enabled: false })
+  await waitFor(() => !fs.existsSync(zshrc))
+  assert.equal(fs.existsSync(made), false, 'the profile it made, and the mark, are gone')
+  const after = await health()
+  assert.equal(after.pid, up.pid, 'it still serves the language servers started before')
+  assert.equal(after.connected, false)
+  assert.match(fs.readFileSync(path.join(dir, 'daemon.log'), 'utf8'), /switched off: CLOUD_CODE_URL block taken out of .*\.zshrc/)
 })

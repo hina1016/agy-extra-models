@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { SignatureVault, PLACEHOLDER_SIGNATURE, canonicalJSON } from '../lib/signatures.mjs'
+import { SignatureVault, PLACEHOLDER_SIGNATURE, canonicalJSON, isStandIn } from '../lib/signatures.mjs'
 
 const vaultFile = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-sig-')), 'signature-vault.json')
 const DAY = 24 * 60 * 60 * 1000
@@ -64,4 +64,31 @@ test('SignatureVault forgets signatures older than keepDays, and ignores a file 
   assert.ok(sigs.includes('recent-sig') && sigs.includes('new-sig'))
   fs.writeFileSync(file, JSON.stringify({ call_1: 'x' }))
   assert.equal(new SignatureVault(file).entries.size, 0)
+})
+
+// What the language server hands back for the stand-in: the same bytes, in standard
+// base64 (captured with agy on 2026-11-29).
+const RE_ENCODED = 'skip/thought/signature/validator'
+const call = (id, name = 'read_file', args = { Path: `/w/${id}` }) => ({ id, name, args })
+
+test('the stand-in is found in either spelling of base64, and nothing else is', () => {
+  assert.equal(Buffer.from(PLACEHOLDER_SIGNATURE, 'base64url').toString('base64'), RE_ENCODED, 'what the language server does to it')
+  for (const s of [PLACEHOLDER_SIGNATURE, RE_ENCODED, `${RE_ENCODED}==`]) assert.equal(isStandIn(s), true, s)
+  for (const s of ['skip_thought_signature', 'REAL-SIG', '', undefined, 42]) assert.equal(isStandIn(s), false, String(s))
+})
+
+test('a call handed back with the re-encoded stand-in gets its own signature again', () => {
+  const vault = new SignatureVault(undefined)
+  const reply = [{ functionCall: call('c1'), thoughtSignature: 'REAL-1' }, { functionCall: call('c2') }]
+  vault.hide(reply)
+  assert.ok(reply.every(p => p.thoughtSignature === PLACEHOLDER_SIGNATURE))
+  const history = [{ role: 'model', parts: [{ functionCall: call('c1'), thoughtSignature: RE_ENCODED }, { functionCall: call('c2'), thoughtSignature: RE_ENCODED }] }]
+  assert.deepEqual(vault.restore(history), { restored: 1, dropped: 1 })
+  assert.equal(history[0].parts[0].thoughtSignature, 'REAL-1')
+  assert.equal('thoughtSignature' in history[0].parts[1], false, 'nothing behind it: dropped, never sent to magpie')
+  // a reply that carries the re-encoded stand-in itself is not kept as a signature
+  vault.hide([{ functionCall: call('c3'), thoughtSignature: RE_ENCODED }])
+  const again = [{ parts: [{ functionCall: call('c3'), thoughtSignature: PLACEHOLDER_SIGNATURE }] }]
+  vault.restore(again)
+  assert.equal('thoughtSignature' in again[0].parts[0], false)
 })

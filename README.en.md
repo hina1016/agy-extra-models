@@ -108,28 +108,41 @@ agy-extra-models doctor --endpoint <address> --model <model> --key-file <a file 
 
 - **Platforms**: the core is tested on macOS (Apple Silicon) only. Linux takes the same route but hasn't been tested end to end. Windows is not supported yet: `CLOUD_CODE_URL` reaches Antigravity through shell profiles, and Antigravity on Windows doesn't take its environment from a shell.
 - **An undocumented mechanism**: the rerouting relies on `CLOUD_CODE_URL`, an environment variable Antigravity's language server honors. Google doesn't document it, and a later version may drop it. If that happens, this project just stops having an effect; Antigravity itself keeps working.
-- **Not together with magpie-agy-native**: both use the same local port and the same shell profile block, so run one or the other.
-- **It changes your shell profile**: when turned on, it writes a marked block into your login shell's profile (`~/.zshrc` for zsh) that exports `CLOUD_CODE_URL` only while the local endpoint is up. The original file is backed up before the first change, and the block is taken out when it's turned off.
+- **Not together with magpie-agy-native**: both use the same local port, so run one or the other.
+- **It changes your shell profile**:
+  - When turned on, it writes a marked block into your login shell's profile (`~/.zshrc` for zsh). The block exports `CLOUD_CODE_URL` only while the local endpoint is up and its reply says it is this project's. If another program holds the port, magpie-agy-native's endpoint included, the block does nothing: Antigravity goes straight to Google, and your Google token isn't sent to that program.
+  - Before the first change, the original file is backed up to `~/.config/agy-extra-models/backups/`.
+  - When it's turned off (`off` or `uninstall`), the block is taken out and the file is as it was before. A profile this project created is deleted once it is empty again.
+  - If you remove this project without `uninstall`, delete the lines from `# >>> agy-extra-models >>>` to `# <<< agy-extra-models <<<` yourself. They can be in `~/.zshrc`, `~/.bash_profile`, `~/.bash_login`, `~/.profile` or `~/.config/fish/config.fish`. Until you do, the block does nothing while no endpoint of this project answers on the port.
+  - To keep your shell profile as it is, set `shell` to `off` and set `CLOUD_CODE_URL` yourself.
 - **Changes take a restart**: after turning it on or off, or changing the models, restart Antigravity; for `agy`, open a new terminal.
 - **A supervisor that starts at login**: `setup` installs a LaunchAgent in `~/Library/LaunchAgents` that starts the supervisor at login, and the supervisor starts the local endpoint. macOS lists it among the background items in System Settings > General > Login Items & Extensions; switched off there, it no longer starts at login. After a new key or an update of this project, the local endpoint hands over to a new one without cutting a request in progress.
 - **All of Antigravity's Google traffic goes through the local endpoint**: every request passes `127.0.0.1:47390`. The supervisor starts the endpoint again whenever it exits. Until it is back, an Antigravity that is already running can't reach Google; restarting Antigravity connects it to Google directly.
 - **The Orchestrator trade-off**: to keep your models on the Orchestrator's candidate lists, this project sets the `use-aicode-mendel` flag to false, so flag polls stay on Cloud Code. Google can see this difference.
-- **Account risk**: the requests that reach Google are Antigravity's own, passed on unchanged, apart from the flag above. But when one conversation mixes models, Google sees turns its models didn't write (see [Privacy](#privacy)). So there is no guarantee your use won't be noticed or limited. Whether to use it, and whether that fits the terms of service, is your call.
+- **Account risk**:
+  - The local endpoint sends Antigravity's requests on to Google with its own HTTP client (Node's `fetch`), not the language server's Go client. The bodies and the headers Antigravity sets go on as they are, but the connection is not the same: the TLS library is Node's OpenSSL rather than Go's, it is HTTP/1.1, the header names are in lower case and in another order, and four headers the language server doesn't send are added: `Accept: */*`, `Accept-Language: *`, `Sec-Fetch-Mode: cors` and `Connection: keep-alive`. That is so for every request from your account, not only for the flag above.
+  - When one conversation mixes models, Google also sees turns its models didn't write (see [Privacy](#privacy)).
+  - So Google can tell this setup from the stock client, and there is no guarantee your use won't be noticed or limited. Whether to use it, and whether that fits the terms of service, is your call.
 
 ## Privacy
 
 **Requests for your models** go to your endpoint only. They don't pass Google and don't carry your Google token.
 
-**Requests for Google's models** pass the local endpoint to Google unchanged; the endpoint doesn't log their content.
+**Requests for Google's models** pass the local endpoint to Google with their bodies unchanged (for how the connection differs, see the account risk under [Things to know](#things-to-know)); the endpoint doesn't log their content.
 
 **What still goes to Google**: both of these come from Antigravity itself, not from this project.
 
 - When you switch back to a Google model in a conversation, the whole history goes to Google, your models' turns included.
 - Antigravity's safety check (Gemini Flash Lite) sends excerpts of the last few steps, and it also writes the checkpoint summaries of long conversations.
 
-**Kept on your machine**: the key in the macOS keychain only; the supervisor reads it when it starts and hands it to the local endpoint in its environment, never through a file. The configuration, the endpoint's log (no request headers or content), placeholder numbers, reasoning signatures, a cached copy of models.dev's data and shell profile backups are in `~/.config/agy-extra-models/`.
+**Kept on your machine**: the key in the macOS keychain only; the supervisor reads it when it starts and hands it to the local endpoint in its environment, never through a file. The configuration, the endpoint's log (no request content or tokens; for a refused request, the header it was refused for), placeholder numbers, reasoning signatures, a cached copy of models.dev's data, shell profile backups and a note of each profile this project created are in `~/.config/agy-extra-models/`.
 
-**Local only**: the endpoint listens on `127.0.0.1` only and serves only Antigravity and agy on this computer. It refuses a request whose Host isn't `127.0.0.1` or `localhost`, and one that carries `Origin` or `Sec-Fetch-Site`, as a browser's requests do, so a web page can't use your endpoint's models through it. Its control routes also need a local token.
+**Local only**: the endpoint listens on `127.0.0.1` only and serves only Antigravity and agy on this computer:
+- the Host has to be `127.0.0.1:<port>` or `localhost:<port>`;
+- a request that carries `Origin` or any `Sec-Fetch-*` header, as a browser's requests do, is refused;
+- a generation request also has to be `Content-Type: application/json`.
+
+So a web page can't use your endpoint's models through it, or reach Google through it. Its control routes also need a local token.
 
 ## How it relates to magpie-agy-native
 

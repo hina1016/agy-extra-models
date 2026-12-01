@@ -13,19 +13,16 @@ import { fileURLToPath } from 'node:url'
 import { NAME, MAGPIE_NAME, VERSION, HEALTH_PATH, EXIT_PATH, HANDOVER_PATH, stateFile, dataDir, readJSON, writeJSON, optionsOf, connected } from './paths.mjs'
 import { waitingSuccessor } from './handover.mjs'
 import { blockFor, profilesFor, allProfiles, applyBlock } from './shell.mjs'
+import { askLocal } from './local.mjs'
 
 const CHECK_EVERY = 30 * 1000
 const SPAWN_GAP = 10 * 1000
 
 async function health(port) {
-  try {
-    const response = await fetch(`http://127.0.0.1:${port}${HEALTH_PATH}`, { signal: AbortSignal.timeout(1500) })
-    if (!response.ok) return { other: true }
-    const body = await response.json().catch(() => undefined)
-    return body?.name === NAME ? body : { other: true, name: body?.name }
-  } catch {
-    return undefined
-  }
+  const reply = await askLocal(port, HEALTH_PATH)
+  if (!reply) return undefined
+  if (reply.status < 200 || reply.status > 299) return { other: true }
+  return reply.json?.name === NAME ? reply.json : { other: true, name: reply.json?.name }
 }
 
 // -1, 0 or 1 as version a is older than, the same as or newer than b.
@@ -86,9 +83,7 @@ export function startSupervisor({
     try {
       token = fs.readFileSync(path.join(dir, 'control.token'), 'utf8').trim()
     } catch {}
-    return fetch(`http://127.0.0.1:${options.port}${route}`, {
-      method: 'POST', headers: { 'x-agy-native-token': token }, signal: AbortSignal.timeout(1500),
-    }).catch(() => undefined)
+    return askLocal(options.port, route, { method: 'POST', headers: { 'x-agy-native-token': token, 'content-length': '0' } })
   }
 
   async function ensureDaemon() {

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { magpieRequest, magpiePath, SSEParser, sseEvent, errorMessage, cloudCodeError } from '../lib/gemini.mjs'
+import { magpieRequest, magpiePath, SSEParser, sseEvent, errorMessage, cloudCodeError, toolResultsFromUser } from '../lib/gemini.mjs'
 
 const REQUEST = {
   contents: [{ role: 'user', parts: [{ text: 'hi' }] }],
@@ -46,6 +46,30 @@ test("magpieRequest turns a schema's int64 strings into numbers, and nothing els
 test('magpieRequest drops the thinking budget for a model without levels', () => {
   assert.deepEqual(magpieRequest(REQUEST, '').generationConfig, { maxOutputTokens: 32768 })
   assert.equal(magpieRequest({ contents: [] }, '').generationConfig, undefined)
+})
+
+// The language server sends tool results in a content of the "model" (captured with
+// agy on 2026-11-29).
+test('tool results go to magpie from the user; the rest of the history is left as it is', () => {
+  const result = (id, output) => ({ functionResponse: { id, name: 'read_file', response: { output } } })
+  const contents = [
+    { role: 'user', parts: [{ text: 'read both' }] },
+    { role: 'model', parts: [{ text: 'Reading.' }, { functionCall: { id: 'c1', name: 'read_file', args: {} } }] },
+    { role: 'model', parts: [result('c1', 'x')] },
+    { role: 'model', parts: [{ text: 'and one more' }, result('c2', 'y')] },
+    { role: 'user', parts: [result('c3', 'z')] },
+  ]
+  const before = structuredClone(contents)
+  const out = toolResultsFromUser(contents)
+  assert.deepEqual(out.map(c => [c.role, c.parts.map(p => Object.keys(p)[0]).join('+')]), [
+    ['user', 'text'], ['model', 'text+functionCall'], ['user', 'functionResponse'],
+    ['model', 'text'], ['user', 'functionResponse'], ['user', 'functionResponse'],
+  ])
+  assert.deepEqual(out[4].parts, before[3].parts.slice(1), 'a mixed content is split, its other parts first')
+  assert.deepEqual(contents, before, 'what was passed in is not changed')
+  const request = { contents: before, generationConfig: { maxOutputTokens: 100 } }
+  assert.equal(magpieRequest(request, '').contents[2].role, 'user')
+  assert.equal(request.contents[2].role, 'model')
 })
 
 test('magpiePath keeps provider slashes and names the method after the last colon', () => {

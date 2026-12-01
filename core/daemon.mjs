@@ -1,14 +1,20 @@
 // The plugin's local Cloud Code endpoint, run as a process of its own (by magpie's
 // Bun, started from index.mjs). `node daemon.mjs` runs it by hand; AGY_NATIVE_STATE
-// and AGY_NATIVE_DATA move its files, AGY_NATIVE_ECHO=1 copies its log to stderr.
+// and AGY_NATIVE_DATA move its files, AGY_NATIVE_PORT its port, AGY_NATIVE_ECHO=1
+// copies its log to stderr, and AGY_NATIVE_CHECK_MS shortens its minute between
+// checks of the row (for tests).
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { createProxy } from './lib/proxy.mjs'
 import { claimSuccession, waitingSuccessor, DRAIN_MS } from './lib/handover.mjs'
+import { allProfiles, applyBlock } from './lib/shell.mjs'
+import { askLocal } from './lib/local.mjs'
 import { NAME, MAGPIE_NAME, VERSION, HEALTH_PATH, stateFile, dataDir, readJSON, makeLogger, connected, optionsOf } from './lib/paths.mjs'
 
 const IDLE_MS = 10 * 60 * 1000
+const CHECK_MS = Number(process.env.AGY_NATIVE_CHECK_MS) > 0 ? Number(process.env.AGY_NATIVE_CHECK_MS) : 60 * 1000
 // How often a successor tries the port while the endpoint in place finishes.
 const RETRY_MS = 50
 const dir = dataDir()
@@ -67,9 +73,7 @@ function handOver() {
 }
 
 function holderOf(port) {
-  return fetch(`http://127.0.0.1:${port}${HEALTH_PATH}`, { signal: AbortSignal.timeout(1500) })
-    .then(r => r.json())
-    .catch(() => undefined)
+  return askLocal(port, HEALTH_PATH).then(reply => reply?.json)
 }
 
 // The endpoint on the port is handing over: wait for the port as its successor.
@@ -138,10 +142,33 @@ log('info', `${NAME} ${VERSION} (pid ${process.pid}) on 127.0.0.1:${options.port
   (from ? `, taking over from ${from.version} (pid ${from.pid})` : ''))
 fs.writeFileSync(path.join(dir, 'daemon.pid'), String(process.pid))
 
-// Switched off in magpie: keep serving language servers started before, then go.
+// Takes the shell block that points at this endpoint out of the profiles. The
+// supervisor does that as soon as the row goes off, but it isn't there to do it when
+// the plugin is removed and magpie's plugin host starts again first.
+function takeOutBlocks() {
+  const backups = path.join(dir, 'backups')
+  for (const { file: profile } of allProfiles(os.homedir(), process.env)) {
+    try {
+      if (applyBlock(profile, undefined, backups, { port: options.port })) log('info', `switched off: CLOUD_CODE_URL block taken out of ${profile}`)
+    } catch (error) {
+      log('error', `could not update ${profile}: ${error.message}`)
+    }
+  }
+}
+
+// Switched off in magpie: keep serving language servers started before, then go. The
+// block goes once the row has been off for two checks in a row, or as the endpoint
+// goes, whichever is first.
+let offChecks = 0
 setInterval(() => {
+  if (connected(readJSON(file, {}))) {
+    offChecks = 0
+    return
+  }
+  offChecks++
   const idle = Date.now() - Math.max(proxy.stats.lastRequest, proxy.stats.started)
-  if (!connected(readJSON(file, {})) && idle > IDLE_MS) stop('switched off, and idle')
-}, 60 * 1000)
+  if (offChecks === 2 || idle > IDLE_MS) takeOutBlocks()
+  if (idle > IDLE_MS) stop('switched off, and idle')
+}, CHECK_MS)
 process.on('SIGTERM', () => stop('SIGTERM'))
 process.on('SIGINT', () => stop('SIGINT'))
