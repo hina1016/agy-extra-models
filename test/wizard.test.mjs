@@ -180,6 +180,31 @@ test('off switches off and takes the block out; on loads it again; remove drops 
   assert.match(text, /connected, 1 models/)
 })
 
+// The block magpie-agy-native 0.1.11 writes, byte for byte (its blockFor('sh', 47390)).
+const MAGPIE_BLOCK = `# >>> magpie agy-native >>>
+# Added by the magpie plugin magpie-agy-native, and taken out when its row is switched off:
+# Antigravity and agy reach Google through its local endpoint, which adds magpie's models to their list.
+if command -v curl >/dev/null 2>&1; then
+  case "$(curl -fsS -m 1 http://127.0.0.1:47390/__agy-native/health 2>/dev/null)" in
+    *'"name":"magpie-agy-native"'*) export CLOUD_CODE_URL=http://127.0.0.1:47390 ;;
+  esac
+fi
+# <<< magpie agy-native <<<
+`
+
+test("on and status point out magpie-agy-native's block in a profile", async () => {
+  const h = harness()
+  h.keychain.set(h.places.service, KEY)
+  saveConfig(h.places, { endpoint: 'https://gw.example.com', models: [{ id: 'a', context: 128000 }] })
+  const zshrc = path.join(h.home, '.zshrc')
+  fs.writeFileSync(zshrc, withBlock('# mine\n', MAGPIE_BLOCK))
+  assert.equal(await h.run(['on']), 0, h.out.join('\n'))
+  assert.equal(await h.run(['status']), 0)
+  const notes = h.out.filter(line => line.includes("still has magpie-agy-native's block"))
+  assert.deepEqual(notes, Array(2).fill(`Note: ${zshrc} still has magpie-agy-native's block; switch its row off in magpie.`), h.out.join('\n'))
+  assert.equal(fs.readFileSync(zshrc, 'utf8'), withBlock('# mine\n', MAGPIE_BLOCK), 'its block is left alone')
+})
+
 test('uninstall deletes the key and, when asked, only our files in the data folder', async () => {
   const h = harness({ answers: ['y', 'y'] })
   h.keychain.set(h.places.service, KEY)

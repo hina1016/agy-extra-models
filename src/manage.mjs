@@ -7,7 +7,9 @@ import { BEGIN, allProfiles, applyBlock } from '../core/lib/shell.mjs'
 import { askLocal } from '../core/lib/local.mjs'
 import { readConfig, saveConfig } from './config.mjs'
 
-const MAGPIE_BEGIN = '# >>> magpie-agy-native >>>'
+// The first line of magpie-agy-native's own block, as its lib/shell.mjs writes it
+// (the same in every version since 0.1.8).
+const MAGPIE_BEGIN = '# >>> magpie agy-native >>>'
 // Everything of ours in the data folder, for uninstall to delete by name.
 const OUR_FILES = ['config.json', 'state.json', 'options.json', 'control.token', 'daemon.pid', 'daemon.log', 'daemon.log.1',
   'supervisor.log', 'placeholders.json', 'slots.json', 'signature-vault.json', 'successor.lock', 'models.dev.json']
