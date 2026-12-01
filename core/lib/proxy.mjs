@@ -118,8 +118,7 @@ function sameToken(given, token) {
 export function createProxy({ stateFile, dataDir, options: rawOptions = {}, log = () => {}, token, onExit, onHandover, onIdle } = {}) {
   const options = optionsOf(rawOptions)
   const upstream = new URL(options.upstream)
-  // placeholders.json takes over the bindings of slots.json, which 0.1.0–0.1.6 kept
-  const pool = new PlaceholderPool(path.join(dataDir, 'placeholders.json'), { legacy: path.join(dataDir, 'slots.json') })
+  const pool = new PlaceholderPool(path.join(dataDir, 'placeholders.json'))
   const vault = new SignatureVault(path.join(dataDir, 'signature-vault.json'))
   const stats = { started: Date.now(), lastRequest: 0, forwarded: 0, served: 0, catalogues: 0 }
   let inFlight = 0

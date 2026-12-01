@@ -124,19 +124,18 @@ test('an entry keeps its placeholder across restarts, and moves only off one Goo
   assert.equal(moved.models['extra-acme-gpt-6.2-sol-low'].model, first.models['extra-acme-gpt-6.2-sol-low'].model)
 })
 
-test('PlaceholderPool takes over the bindings of the older slots.json', () => {
-  const dir = tmp()
-  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ 'extra-acme-gpt-6.2-sol-xhigh': 1220, 'extra-gone': 1201 }))
-  const p = new PlaceholderPool(path.join(dir, 'placeholders.json'), { legacy: path.join(dir, 'slots.json') })
-  assert.equal(p.bind(['extra-acme-gpt-6.2-sol-xhigh']).get('extra-acme-gpt-6.2-sol-xhigh'), 1220, 'a saved Orchestrator setting still names the same entry')
-  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'placeholders.json'), 'utf8'))
+test('PlaceholderPool keeps the number of an id not shown now, for when it comes back', () => {
+  const file = path.join(tmp(), 'placeholders.json')
+  const first = new PlaceholderPool(file).bind(['extra-acme-gpt-6.2-sol-xhigh', 'extra-gone'])
+  // a new id, so the file is written again while extra-gone isn't shown
+  new PlaceholderPool(file).bind(['extra-acme-gpt-6.2-sol-xhigh', 'extra-other'])
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'))
   assert.equal(saved.v, 1)
-  assert.equal(saved.bindings['extra-gone'].n, 1201, 'an id not shown now keeps its number for when it comes back')
-  assert.ok(![1220, 1201].includes(p.bind(['extra-new']).get('extra-new')))
-  // once placeholders.json exists, slots.json is not read again
-  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ 'extra-acme-gpt-6.2-sol-xhigh': 1300 }))
-  const reopened = new PlaceholderPool(path.join(dir, 'placeholders.json'), { legacy: path.join(dir, 'slots.json') })
-  assert.equal(reopened.bind(['extra-acme-gpt-6.2-sol-xhigh']).get('extra-acme-gpt-6.2-sol-xhigh'), 1220)
+  assert.equal(saved.bindings['extra-gone'].n, first.get('extra-gone'), 'kept while it is away')
+  const back = new PlaceholderPool(file).bind(['extra-acme-gpt-6.2-sol-xhigh', 'extra-gone', 'extra-new'])
+  assert.equal(back.get('extra-gone'), first.get('extra-gone'), 'and its own again when it comes back')
+  assert.equal(back.get('extra-acme-gpt-6.2-sol-xhigh'), first.get('extra-acme-gpt-6.2-sol-xhigh'), 'a saved Orchestrator setting still names the same entry')
+  assert.ok(![first.get('extra-gone'), first.get('extra-acme-gpt-6.2-sol-xhigh')].includes(back.get('extra-new')))
 })
 
 test('PlaceholderPool starts each new id at a number of its own, and reuses the stalest when full', () => {

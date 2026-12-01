@@ -12,7 +12,7 @@ import { readConfig, saveConfig } from './config.mjs'
 const MAGPIE_BEGIN = '# >>> magpie agy-native >>>'
 // Everything of ours in the data folder, for uninstall to delete by name.
 const OUR_FILES = ['config.json', 'state.json', 'options.json', 'control.token', 'daemon.pid', 'daemon.log', 'daemon.log.1',
-  'supervisor.log', 'placeholders.json', 'slots.json', 'signature-vault.json', 'successor.lock', 'models.dev.json']
+  'supervisor.log', 'placeholders.json', 'signature-vault.json', 'successor.lock', 'models.dev.json']
 
 const T = {
   zh: {

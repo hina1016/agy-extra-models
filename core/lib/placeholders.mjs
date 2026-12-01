@@ -37,27 +37,13 @@ function fnv1a(text) {
 const today = () => new Date().toISOString().slice(0, 10)
 
 export class PlaceholderPool {
-  // `legacy` is an older {id: number} file whose bindings are taken over once.
-  constructor(file, { legacy } = {}) {
+  constructor(file) {
     this.file = file
     this.bindings = {}
-    let loaded = false
     try {
       const saved = JSON.parse(fs.readFileSync(file, 'utf8'))
-      if (saved?.v === 1 && saved.bindings && typeof saved.bindings === 'object') {
-        this.bindings = saved.bindings
-        loaded = true
-      }
+      if (saved?.v === 1 && saved.bindings && typeof saved.bindings === 'object') this.bindings = saved.bindings
     } catch {}
-    if (!loaded && legacy) {
-      try {
-        const old = JSON.parse(fs.readFileSync(legacy, 'utf8'))
-        for (const [id, n] of Object.entries(old || {})) {
-          if (Number.isInteger(n)) this.bindings[id] = { n, seen: today() }
-        }
-        if (Object.keys(this.bindings).length) this.#save()
-      } catch {}
-    }
   }
 
   // Numbers for ids, none of them one of `taken` (Google's). An id keeps its number
