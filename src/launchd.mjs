@@ -10,9 +10,9 @@ import { fileURLToPath } from 'node:url'
 const LAUNCHCTL = '/bin/launchctl'
 export const SCRIPT = fileURLToPath(new URL('../bin/agy-extra-models.mjs', import.meta.url))
 // What the supervisor needs from the environment of the shell setup runs in: where
-// the data folder is when it isn't the default, where the shell profiles are, and the
-// proxy Google is reached through when the configuration names none (upstream.mjs).
-const PASSED = ['AGY_NATIVE_DATA', 'AGY_NATIVE_STATE', 'ZDOTDIR', 'XDG_CONFIG_HOME', 'HTTPS_PROXY', 'https_proxy']
+// the data folder is when it isn't the default, and where the shell profiles are.
+// No proxy: the endpoint connects directly (upstream.mjs).
+const PASSED = ['AGY_NATIVE_DATA', 'AGY_NATIVE_STATE', 'ZDOTDIR', 'XDG_CONFIG_HOME']
 
 // The node to run under launchd: one on PATH that is this same node, as a link such
 // as /opt/homebrew/bin/node still works after an upgrade; else this one.

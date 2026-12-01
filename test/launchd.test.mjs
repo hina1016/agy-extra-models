@@ -16,7 +16,7 @@ test('the plist is valid, runs this command, and passes only what the supervisor
   const job = jobOf(places, { env: { AGY_NATIVE_DATA: dir, ZDOTDIR: '/Users/x/zsh & co', HTTPS_PROXY: 'http://127.0.0.1:7890', OPENAI_API_KEY: 'not this', PATH: '' }, uid: 501 })
   assert.equal(job.target, `gui/501/${places.label}`)
   assert.deepEqual(job.args.slice(1), [SCRIPT, 'run'])
-  assert.deepEqual(job.env, { AGY_NATIVE_DATA: dir, ZDOTDIR: '/Users/x/zsh & co', HTTPS_PROXY: 'http://127.0.0.1:7890' })
+  assert.deepEqual(job.env, { AGY_NATIVE_DATA: dir, ZDOTDIR: '/Users/x/zsh & co' }, 'no proxy: the endpoint connects directly')
   const xml = plistFor(job)
   assert.ok(xml.includes('<string>/Users/x/zsh &amp; co</string>'))
   assert.ok(!xml.includes('not this'))

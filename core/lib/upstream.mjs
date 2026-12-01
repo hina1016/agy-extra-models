@@ -3,20 +3,19 @@
 // They go out through node:https and node:http, not fetch. On Node, which runs this
 // project, fetch adds headers of its own to every request (Accept: */*,
 // Accept-Language: *, Sec-Fetch-Mode: cors and Connection: keep-alive, measured
-// 2026-12-01), none of which Antigravity's language server sends, and it ignores the
-// proxy (magpie-agy-native's Bun takes one in fetch, Node's doesn't). Here a request
+// 2026-12-01), none of which Antigravity's language server sends. Here a request
 // carries the headers it is given, in the order and spelling given, with Host and
 // Content-Length filled in where they stand, and nothing more: Node's own Connection
-// header is taken off too.
+// header is taken off too. Replies come back the way fetch hands them back: bodies
+// decoded, so a forwarded reply never carries the upstream's content-encoding.
+// fetch's time limits are kept: 10 s to connect, and 300 s of silence before a
+// reply's head or between pieces of its body.
 //
-// Through an HTTP proxy (the `proxy` option, else HTTPS_PROXY), https goes through a
-// CONNECT tunnel, kept alive like a direct connection. Replies come back the way
-// fetch hands them back: bodies decoded, so a forwarded reply never carries the
-// upstream's content-encoding. fetch's time limits are kept: 10 s to connect, and
-// 300 s of silence before a reply's head or between pieces of its body.
+// There is no proxy, on purpose: requests go straight to Google and to the user's
+// endpoint, and HTTPS_PROXY isn't read. A network that needs a proxy needs one that
+// covers every program on the machine.
 import http from 'node:http'
 import https from 'node:https'
-import tls from 'node:tls'
 import zlib from 'node:zlib'
 import { pipeline } from 'node:stream'
 
@@ -30,19 +29,6 @@ const IDLE_MS = 300 * 1000
 // How long a connection is kept for the next request: Go's default, as the language
 // server keeps its own.
 const KEEP_IDLE_MS = 90 * 1000
-
-// The HTTP proxy Google is reached through: the `proxy` option, else HTTPS_PROXY from
-// the environment the endpoint was started in.
-export function proxyFrom(option, env = process.env) {
-  const value = (typeof option === 'string' && option.trim()) || env.HTTPS_PROXY || env.https_proxy || ''
-  if (!value) return undefined
-  try {
-    const url = new URL(value)
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : undefined
-  } catch {
-    return undefined
-  }
-}
 
 // Request headers to pass on, from a node:http IncomingMessage's raw header list, as
 // [name, value] pairs in their order and spelling. Host and Content-Length keep their
@@ -108,37 +94,6 @@ function connectWithin(socket, event) {
   return socket
 }
 
-const bare = hostname => hostname.replace(/^\[|\]$/g, '')
-const portOf = url => Number(url.port) || (url.protocol === 'https:' ? 443 : 80)
-
-function proxyAuthorization(proxy) {
-  if (!proxy.username && !proxy.password) return undefined
-  return 'Basic ' + Buffer.from(`${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`).toString('base64')
-}
-
-// A tunnel through the proxy to host:port, opened with CONNECT.
-function tunnel(proxy, host, port) {
-  return new Promise((resolve, reject) => {
-    const headers = { Host: `${host}:${port}` }
-    const auth = proxyAuthorization(proxy)
-    if (auth) headers['Proxy-Authorization'] = auth
-    const req = (proxy.protocol === 'https:' ? https : http).request({
-      host: bare(proxy.hostname), port: portOf(proxy), method: 'CONNECT', path: `${host}:${port}`, headers, agent: false,
-    })
-    const timer = setTimeout(() => req.destroy(failure(`the proxy did not open a tunnel within ${CONNECT_MS / 1000} s`)), CONNECT_MS)
-    req.once('close', () => clearTimeout(timer))
-    req.once('connect', (res, socket) => {
-      clearTimeout(timer)
-      if (res.statusCode === 200) return resolve(socket)
-      socket.destroy()
-      reject(failure(`the proxy answered ${res.statusCode} to CONNECT ${host}:${port}`))
-    })
-    req.removeHeader('connection')
-    req.on('error', reject)
-    req.end()
-  })
-}
-
 // Kept-alive connections, each closed once idle for KEEP_IDLE_MS.
 const AGENT = { keepAlive: true, timeout: KEEP_IDLE_MS, ALPNProtocols: ['http/1.1'] }
 
@@ -154,28 +109,7 @@ class DirectHttps extends https.Agent {
   }
 }
 
-const direct = { 'http:': new DirectHttp(AGENT), 'https:': new DirectHttps(AGENT) }
-
-// https through the proxy: each pooled connection is a TLS session inside a tunnel.
-class TunnelAgent extends https.Agent {
-  constructor(proxy) {
-    super(AGENT)
-    this.proxy = new URL(proxy)
-  }
-
-  createConnection(options, done) {
-    tunnel(this.proxy, options.host, options.port).then(
-      socket => done(null, connectWithin(tls.connect({ ...options, socket }), 'secureConnect')),
-      error => done(error),
-    )
-  }
-}
-
-const tunnels = new Map()
-function tunnelAgent(proxy) {
-  if (!tunnels.has(proxy)) tunnels.set(proxy, new TunnelAgent(proxy))
-  return tunnels.get(proxy)
-}
+const agents = { 'http:': new DirectHttp(AGENT), 'https:': new DirectHttps(AGENT) }
 
 // Decodes gzip, deflate (zlib) and br as fetch does, lenient about a cut end.
 function decoded(res) {
@@ -221,29 +155,24 @@ function replyOf(res) {
 }
 
 // Sends a request, and resolves once the reply's head is in to a reply shaped as
-// fetch's Response; rejects when no reply comes (a refused connection, a proxy that
-// says no, an abort, a time limit). Redirects are not followed.
-export function send(url, { method = 'POST', headers, body, signal, proxy } = {}) {
+// fetch's Response; rejects when no reply comes (a refused connection, an abort, a
+// time limit). Redirects are not followed.
+export function send(url, { method = 'POST', headers, body, signal } = {}) {
   const target = new URL(url)
-  const payload = body && body.length && method !== 'GET' && method !== 'HEAD' ? body : undefined
-  const list = outgoing(headers, target.host, payload)
   const secure = target.protocol === 'https:'
-  let module = secure ? https : http
-  let options = { method, host: bare(target.hostname), port: portOf(target), path: target.pathname + target.search, signal, agent: direct[target.protocol] }
-  if (proxy) {
-    const via = new URL(proxy)
-    if (secure) options.agent = tunnelAgent(via.href)
-    else {
-      // plain http goes to the proxy whole, in absolute form
-      module = via.protocol === 'https:' ? https : http
-      options = { ...options, host: bare(via.hostname), port: portOf(via), path: target.href, agent: false }
-      const auth = proxyAuthorization(via)
-      if (auth) list.push(['Proxy-Authorization', auth])
-    }
+  const payload = body && body.length && method !== 'GET' && method !== 'HEAD' ? body : undefined
+  const options = {
+    method,
+    host: target.hostname.replace(/^\[|\]$/g, ''),
+    port: Number(target.port) || (secure ? 443 : 80),
+    path: target.pathname + target.search,
+    headers: Object.fromEntries(outgoing(headers, target.host, payload)),
+    signal,
+    agent: agents[target.protocol],
+    timeout: IDLE_MS,
   }
-  options.headers = Object.fromEntries(list)
   return new Promise((resolve, reject) => {
-    const req = module.request({ ...options, timeout: IDLE_MS }, res => resolve(replyOf(res)))
+    const req = (secure ? https : http).request(options, res => resolve(replyOf(res)))
     req.on('timeout', () => req.destroy(failure(`nothing came for ${IDLE_MS / 1000} s`)))
     req.removeHeader('connection')
     req.on('error', reject)

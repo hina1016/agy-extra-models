@@ -40,11 +40,11 @@ test('the configuration is checked field by field', () => {
   assert.match(normalizeConfig({ endpoint: 'https://x.dev', shell: 'some' }).error, /shell/)
   assert.match(normalizeConfig({ endpoint: 'https://x.dev', models: [{ name: 'no id' }] }).error, /id/)
   const { config } = normalizeConfig({
-    endpoint: 'https://x.dev/', proxy: 'http://127.0.0.1:7890',
+    endpoint: 'https://x.dev/', proxy: 'http://127.0.0.1:7890', // dropped: there is no proxy setting
     models: [{ id: 'a', context: 1000, output: -5, levels: ['low', 'High', 'low'], from: { context: 'endpoint', output: 'guess' } }, { id: 'a' }],
   })
   assert.deepEqual(config, {
-    endpoint: 'https://x.dev', on: true, port: 47390, shell: 'all', orchestrator: 'both', keyStamp: undefined, proxy: 'http://127.0.0.1:7890',
+    endpoint: 'https://x.dev', on: true, port: 47390, shell: 'all', orchestrator: 'both', keyStamp: undefined,
     models: [{ id: 'a', name: 'a', context: 1000, output: undefined, levels: ['low'], images: false, from: { context: 'endpoint' }, checked: undefined }],
   })
 })

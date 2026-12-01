@@ -12,7 +12,7 @@ export const SHELLS = ['all', 'app', 'off']
 export const ROLES = ['both', 'executors', 'off']
 const SOURCES = ['endpoint', 'you', 'models.dev']
 // The options passed on to the core as they are, for anyone who needs them.
-const ADVANCED = ['upstream', 'proxy', 'maxEntries', 'apiProvider', 'sessionHeader']
+const ADVANCED = ['upstream', 'maxEntries', 'apiProvider', 'sessionHeader']
 
 // Where everything of one installation lives. A data folder other than the default
 // (tests, trials) gets a job and a keychain item of its own, and its job is not
@@ -134,7 +134,7 @@ export function stateOf(config) {
 // The options the supervisor and the endpoint take (core/lib/paths.mjs optionsOf).
 export function optionsOf(config) {
   const options = { port: config.port, shell: config.shell, orchestrator: config.orchestrator, keyStamp: config.keyStamp }
-  for (const key of ['upstream', 'proxy', 'maxEntries', 'apiProvider']) if (config[key] !== undefined) options[key] = config[key]
+  for (const key of ['upstream', 'maxEntries', 'apiProvider']) if (config[key] !== undefined) options[key] = config[key]
   return options
 }
 

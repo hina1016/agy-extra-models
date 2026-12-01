@@ -69,7 +69,6 @@ The configuration is `~/.config/agy-extra-models/config.json`, which `setup`, `a
 Rarely needed:
 
 - `upstream`: Google Cloud Code's address.
-- `proxy`: the HTTP proxy to reach Google through; when it isn't set, `HTTPS_PROXY` from the shell `setup` or `on` ran in.
 - `maxEntries`: the most entries to add, each reasoning level counting as one.
 - `apiProvider`: the apiProvider the added entries declare; a Google one brings back the 256K cap.
 - `sessionHeader`: the name of a request header. When set, requests to the endpoint carry it, with the conversation's id as its value, so a gateway can keep one conversation on one account and hit its cache more often.
@@ -118,6 +117,7 @@ agy-extra-models doctor --endpoint <address> --model <model> --key-file <a file 
 - **Changes take a restart**: after turning it on or off, or changing the models, restart Antigravity; for `agy`, open a new terminal.
 - **A supervisor that starts at login**: `setup` installs a LaunchAgent in `~/Library/LaunchAgents` that starts the supervisor at login, and the supervisor starts the local endpoint. macOS lists it among the background items in System Settings > General > Login Items & Extensions; switched off there, it no longer starts at login. After a new key or an update of this project, the local endpoint hands over to a new one without cutting a request in progress.
 - **All of Antigravity's Google traffic goes through the local endpoint**: every request passes `127.0.0.1:47390`. The supervisor starts the endpoint again whenever it exits. Until it is back, an Antigravity that is already running can't reach Google; restarting Antigravity connects it to Google directly.
+- **No proxy setting**: agy-extra-models connects to Google, to your endpoint and to models.dev directly, and setting `HTTPS_PROXY` doesn't change that. If your network reaches them only through a proxy, set one up yourself that covers every program on your Mac, such as a VPN or a proxy tool's TUN mode.
 - **The Orchestrator trade-off**: to keep your models on the Orchestrator's candidate lists, this project sets the `use-aicode-mendel` flag to false, so flag polls stay on Cloud Code. Google can see this difference.
 - **Account risk**:
   - The local endpoint sends Antigravity's requests on to Google itself, with Node's HTTP client rather than the language server's Go client. The bodies go on as they are, and so do the headers: the ones the language server sends, in its order and spelling, with Host naming Google, and nothing added. The connection is still not the same: the TLS library is Node's OpenSSL rather than Go's, and it is HTTP/1.1. That is so for every request from your account, not only for the flag above.

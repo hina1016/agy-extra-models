@@ -46,7 +46,6 @@ export function optionsOf(raw = {}) {
     port: Number.isInteger(port) && port > 1024 && port < 65536 ? port : DEFAULT_PORT,
     upstream: typeof raw.upstream === 'string' && /^https?:\/\/[^/]+\/?$/.test(raw.upstream.trim())
       ? raw.upstream.trim().replace(/\/$/, '') : DEFAULT_UPSTREAM,
-    proxy: typeof raw.proxy === 'string' ? raw.proxy.trim() : '',
     maxEntries: Number.isInteger(maxEntries) && maxEntries > 0 ? maxEntries : undefined,
     apiProvider: typeof raw.apiProvider === 'string' && /^API_PROVIDER_[A-Z_]+$/.test(raw.apiProvider) ? raw.apiProvider : undefined,
     // "all": every interactive shell gets CLOUD_CODE_URL, so agy in a terminal is

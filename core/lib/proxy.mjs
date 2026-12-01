@@ -25,7 +25,7 @@ import { ROLES_FLAG, AICODE_MENDEL_FLAG, injectRoles, keepMendelOnCloudCode } fr
 import { PlaceholderPool } from './placeholders.mjs'
 import { SignatureVault } from './signatures.mjs'
 import { magpieRequest, magpiePath, sseEvent, SSEParser, partsOf, errorMessage, cloudCodeError } from './gemini.mjs'
-import { send, proxyFrom, requestHeaders, responseHeaders, pipeBody, drained } from './upstream.mjs'
+import { send, requestHeaders, responseHeaders, pipeBody, drained } from './upstream.mjs'
 import { NAME, VERSION, HEALTH_PATH, EXIT_PATH, HANDOVER_PATH, readJSON, connected, keyOf, optionsOf } from './paths.mjs'
 
 const MAX_BODY = 64 * 1024 * 1024
@@ -118,7 +118,6 @@ function sameToken(given, token) {
 export function createProxy({ stateFile, dataDir, options: rawOptions = {}, log = () => {}, token, onExit, onHandover, onIdle } = {}) {
   const options = optionsOf(rawOptions)
   const upstream = new URL(options.upstream)
-  const proxy = proxyFrom(options.proxy)
   // placeholders.json takes over the bindings of slots.json, which 0.1.0–0.1.6 kept
   const pool = new PlaceholderPool(path.join(dataDir, 'placeholders.json'), { legacy: path.join(dataDir, 'slots.json') })
   const vault = new SignatureVault(path.join(dataDir, 'signature-vault.json'))
@@ -211,7 +210,7 @@ export function createProxy({ stateFile, dataDir, options: rawOptions = {}, log 
     let response
     try {
       response = await send(upstream.origin + req.url, {
-        method: req.method, headers: requestHeaders(req.rawHeaders), body, signal: controller.signal, proxy,
+        method: req.method, headers: requestHeaders(req.rawHeaders), body, signal: controller.signal,
       })
     } catch (error) {
       if (controller.signal.aborted) return

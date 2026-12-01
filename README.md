@@ -69,7 +69,6 @@
 一般用不到的还有这几个：
 
 - `upstream`：Google Cloud Code 的地址。
-- `proxy`：连接 Google 时用的 HTTP 代理；不设的话，用运行 `setup` 或 `on` 时 shell 里的 `HTTPS_PROXY`。
 - `maxEntries`：最多追加多少个条目，每个档位算一个。
 - `apiProvider`：追加的条目声明的 apiProvider；改成 Google 系的值，会重新受 256K 上限约束。
 - `sessionHeader`：一个请求头的名字。设了以后，发给端点的请求会带上它，值是会话 id，网关可以据此把同一个会话留在同一个账号上，缓存更容易命中。
@@ -118,6 +117,7 @@ agy-extra-models doctor --endpoint <地址> --model <模型> --key-file <只存�
 - **改动要重启才生效**：开关、调整模型之后，都要重启 Antigravity；`agy` 要新开终端。
 - **开机自启的看护进程**：`setup` 在 `~/Library/LaunchAgents` 里装一个 LaunchAgent，登录时启动看护进程，由它拉起本地端点。macOS 会把它列在“系统设置 > 通用 > 登录项与扩展”的后台项目里；在那里关掉的话，它就不会随登录启动。换 key 或升级本项目之后，本地端点会交接给新的一个，正在进行的请求不会被打断。
 - **本地端点承载 Antigravity 的全部 Google 流量**：所有请求都经过 `127.0.0.1:47390`。端点退出后，看护进程会把它重新拉起；端点不在的那段时间，已经开着的 Antigravity 连不上 Google，重启 Antigravity 就能恢复直连。
+- **没有代理设置**：agy-extra-models 直接连接 Google、你的端点和 models.dev，设置 `HTTPS_PROXY` 也不会改变这一点。如果你的网络必须经代理才能连上它们，请自己配置一个对这台 Mac 上所有程序都生效的代理，比如 VPN 或代理软件的 TUN 模式。
 - **Orchestrator 的取舍**：为了让你的模型留在 Orchestrator 的候选名单里，本项目把实验开关 `use-aicode-mendel` 改为 false，让开关刷新继续走 Cloud Code。Google 能看到这个差异。
 - **账号风险**：
   - 端点把 Antigravity 的请求转给 Google 时，是用 Node 的 HTTP 客户端重新发出的，不是语言服务自己的 Go 客户端。请求体照原样转发，请求头也一样：就是语言服务发的那些，顺序和写法不变，Host 换成 Google 的，不额外添加任何请求头。但连接本身仍不一样：TLS 库是 Node 的 OpenSSL 而不是 Go 的，走 HTTP/1.1。你账号的每一个请求都是这样，不只是上一条的开关。

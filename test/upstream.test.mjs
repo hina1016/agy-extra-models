@@ -1,45 +1,22 @@
-// What Google and the user's endpoint receive from the local endpoint, directly and
-// through an HTTP proxy. Google is sent the headers Antigravity's language server
-// sends, in its order and spelling, and nothing more (core/lib/upstream.mjs): Node's
-// own fetch would add Accept, Accept-Language, Sec-Fetch-Mode and Connection, and
-// wouldn't use the proxy at all.
+// What Google and the user's endpoint receive from the local endpoint. Google is sent
+// the headers Antigravity's language server sends, in its order and spelling, and
+// nothing more (core/lib/upstream.mjs): Node's own fetch would add Accept,
+// Accept-Language, Sec-Fetch-Mode and Connection. There is no proxy, on purpose: the
+// endpoint connects directly whatever HTTPS_PROXY says.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
-import https from 'node:https'
-import net from 'node:net'
 import zlib from 'node:zlib'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawn, execFileSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
 import { createProxy } from '../core/lib/proxy.mjs'
-import { send } from '../core/lib/upstream.mjs'
-import { request } from '../core/test/request.mjs'
 
-const DAEMON = fileURLToPath(new URL('../core/daemon.mjs', import.meta.url))
 const AGY_UA = 'antigravity/cli/1.5.20 (aidev_client; os_type=darwin; arch=arm64; auth_method=consumer)'
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'agy-extra-upstream-'))
 const listen = server => new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server.address().port)))
-const freePort = () => new Promise(resolve => {
-  const server = net.createServer().listen(0, '127.0.0.1', () => {
-    const { port } = server.address()
-    server.close(() => resolve(port))
-  })
-})
 const pairs = raw => raw.flatMap((value, i) => (i % 2 ? [] : [[value, raw[i + 1]]]))
-
-async function waitFor(check, ms = 10000) {
-  const end = Date.now() + ms
-  for (;;) {
-    const value = await check()
-    if (value) return value
-    if (Date.now() > end) throw new Error('timed out')
-    await new Promise(r => setTimeout(r, 50))
-  }
-}
 
 // What agy 1.5.20 sent the endpoint (2026-12-01, through a recording port): these
 // headers, in this order and spelling, and no Connection.
@@ -125,80 +102,43 @@ test("the user's endpoint gets none of fetch's own headers either", async t => {
   assert.deepEqual(seen[0].map(([name]) => name.toLowerCase()), ['host', 'content-type', 'authorization', 'user-agent', 'content-length'])
 })
 
-// A certificate for localhost, made for the test; undefined without openssl.
-function certificate(dir) {
-  const key = path.join(dir, 'key.pem')
-  const cert = path.join(dir, 'cert.pem')
-  try {
-    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '1',
-      '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], { stdio: 'ignore' })
-    return { key: fs.readFileSync(key), cert: fs.readFileSync(cert), file: cert }
-  } catch {
-    return undefined
-  }
-}
-
-test('through HTTPS_PROXY, the endpoint reaches Google in one kept-alive CONNECT tunnel, with the credentials in the URL', async t => {
-  const dir = tmp()
-  const tls = certificate(dir)
-  if (!tls) return t.skip('openssl is needed to make a test certificate')
+test('there is no proxy: with HTTPS_PROXY set and a proxy in the options, the endpoint still goes straight to Google', async t => {
+  const proxied = []
+  const proxy = http.createServer((req, res) => {
+    proxied.push(req.url)
+    res.writeHead(502).end()
+  })
+  proxy.on('connect', (req, socket) => {
+    proxied.push(`CONNECT ${req.url}`)
+    socket.destroy()
+  })
+  const proxyUrl = `http://127.0.0.1:${await listen(proxy)}`
   const seen = []
-  const google = https.createServer({ key: tls.key, cert: tls.cert }, async (req, res) => {
+  const google = http.createServer(async (req, res) => {
     for await (const _ of req);
-    seen.push({ headers: pairs(req.rawHeaders), socket: req.socket.remotePort })
+    seen.push(req.url)
     res.writeHead(200, { 'content-type': 'application/json' })
     res.end('{"ok":"google"}')
   })
   const googlePort = await listen(google)
-  const connects = []
-  const proxy = http.createServer((req, res) => res.writeHead(502).end())
-  proxy.on('connect', (req, socket) => {
-    connects.push({ target: req.url, auth: req.headers['proxy-authorization'] })
-    const [host, port] = req.url.split(':')
-    const out = net.connect(Number(port), host, () => {
-      socket.write('HTTP/1.1 200 Connection Established\r\n\r\n')
-      out.pipe(socket)
-      socket.pipe(out)
-    })
-    out.on('error', () => socket.destroy())
-    socket.on('error', () => out.destroy())
-  })
-  const proxyPort = await listen(proxy)
-
-  // the endpoint as launchd runs it, with the proxy from its environment
-  const port = await freePort()
-  const data = path.join(dir, 'data')
-  fs.mkdirSync(data)
-  fs.writeFileSync(path.join(data, 'options.json'), JSON.stringify({ port, upstream: `https://localhost:${googlePort}` }))
-  const env = {
-    PATH: process.env.PATH, HOME: dir, AGY_NATIVE_DATA: data, AGY_NATIVE_STATE: path.join(dir, 'state.json'),
-    NODE_EXTRA_CA_CERTS: tls.file, HTTPS_PROXY: `http://me:p%40ss@127.0.0.1:${proxyPort}`,
-  }
-  const child = spawn(process.execPath, [DAEMON], { env, stdio: 'ignore' })
-  t.after(() => {
-    child.kill()
+  const saved = { HTTPS_PROXY: process.env.HTTPS_PROXY, HTTP_PROXY: process.env.HTTP_PROXY }
+  process.env.HTTPS_PROXY = proxyUrl
+  process.env.HTTP_PROXY = proxyUrl
+  const dir = tmp()
+  const endpoint = createProxy({ stateFile: path.join(dir, 'state.json'), dataDir: path.join(dir, 'data'), options: { upstream: `http://127.0.0.1:${googlePort}`, proxy: proxyUrl }, token: 't' })
+  const { port } = await endpoint.listen(0)
+  t.after(async () => {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+    }
+    await endpoint.close()
     for (const server of [google, proxy]) {
       server.closeAllConnections()
       server.close()
     }
   })
-  await waitFor(() => request(`http://127.0.0.1:${port}/__agy-native/health`).then(r => r.json()).catch(() => undefined))
-
-  const poll = { metadata: {} }
-  for (let i = 0; i < 2; i++) assert.equal((await asAgy(port, '/v1internal:loadCodeAssist', poll)).text, '{"ok":"google"}')
-  assert.deepEqual(connects, [{ target: `localhost:${googlePort}`, auth: `Basic ${Buffer.from('me:p@ss').toString('base64')}` }])
-  const host = `localhost:${googlePort}`
-  assert.deepEqual(seen.map(s => s.headers), [agyHeaders(host, poll), agyHeaders(host, poll)])
-  assert.equal(seen[1].socket, seen[0].socket, 'the same tunnel')
-})
-
-test('a proxy that refuses the tunnel gives an error that says so', async t => {
-  const proxy = http.createServer((req, res) => res.writeHead(502).end())
-  proxy.on('connect', (req, socket) => socket.end('HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 0\r\n\r\n'))
-  const proxyPort = await listen(proxy)
-  t.after(() => proxy.close())
-  await assert.rejects(
-    send('https://localhost:1/v1internal:loadCodeAssist', { headers: [['Content-Type', 'application/json']], body: Buffer.from('{}'), proxy: `http://127.0.0.1:${proxyPort}` }),
-    /the proxy answered 407 to CONNECT localhost:1/,
-  )
+  assert.equal((await asAgy(port, '/v1internal:loadCodeAssist', { metadata: {} })).text, '{"ok":"google"}')
+  assert.deepEqual(seen, ['/v1internal:loadCodeAssist'])
+  assert.deepEqual(proxied, [], 'nothing went to the proxy')
 })
