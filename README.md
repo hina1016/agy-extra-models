@@ -120,7 +120,7 @@ agy-extra-models doctor --endpoint <地址> --model <模型> --key-file <只存�
 - **本地端点承载 Antigravity 的全部 Google 流量**：所有请求都经过 `127.0.0.1:47390`。端点退出后，看护进程会把它重新拉起；端点不在的那段时间，已经开着的 Antigravity 连不上 Google，重启 Antigravity 就能恢复直连。
 - **Orchestrator 的取舍**：为了让你的模型留在 Orchestrator 的候选名单里，本项目把实验开关 `use-aicode-mendel` 改为 false，让开关刷新继续走 Cloud Code。Google 能看到这个差异。
 - **账号风险**：
-  - 端点把 Antigravity 的请求转给 Google 时，是用它自己的 HTTP 客户端（Node 的 `fetch`）重新发出的，不是语言服务自己的 Go 客户端。请求体和 Antigravity 带的请求头照原样转发，但连接本身不一样：TLS 库是 Node 的 OpenSSL 而不是 Go 的，走 HTTP/1.1，请求头名是小写、顺序也不同，还多了语言服务不发的 `Accept: */*`、`Accept-Language: *`、`Sec-Fetch-Mode: cors` 和 `Connection: keep-alive`。你账号的每一个请求都是这样，不只是上一条的开关。
+  - 端点把 Antigravity 的请求转给 Google 时，是用 Node 的 HTTP 客户端重新发出的，不是语言服务自己的 Go 客户端。请求体照原样转发，请求头也一样：就是语言服务发的那些，顺序和写法不变，Host 换成 Google 的，不额外添加任何请求头。但连接本身仍不一样：TLS 库是 Node 的 OpenSSL 而不是 Go 的，走 HTTP/1.1。你账号的每一个请求都是这样，不只是上一条的开关。
   - 在同一个会话里混用模型时，Google 还会看到不是它的模型生成的回合（见[隐私](#隐私)）。
   - 所以 Google 能分辨出这套组合和原版客户端，不能保证不被识别或限制。是否使用、是否符合服务条款，请自行判断。
 

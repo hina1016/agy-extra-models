@@ -1,6 +1,6 @@
 // The local Cloud Code endpoint Antigravity's language server is pointed at with
 // CLOUD_CODE_URL. Requests go on to Google with their bodies unchanged (sent again by
-// the endpoint's own fetch, upstream.mjs), with three exceptions:
+// the endpoint's own HTTP client, upstream.mjs), with three exceptions:
 //
 // - v1internal:fetchAvailableModels: magpie's models are added to Google's catalogue,
 //   whose own entries stay as they are (catalog.mjs);
