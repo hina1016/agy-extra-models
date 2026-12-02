@@ -2,13 +2,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { placesOf } from '../src/config.mjs'
 import { nodeFor, plistFor, jobOf, installJob, removeJob, jobState, SCRIPT } from '../src/launchd.mjs'
+import { tempDir } from '../core/test/tempdir.mjs'
 
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'agy-extra-launchd-'))
+const tmp = () => tempDir('agy-extra-launchd-')
 
 test('the plist is valid, runs this command, and passes only what the supervisor needs', () => {
   const dir = tmp()

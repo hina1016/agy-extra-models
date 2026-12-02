@@ -5,12 +5,12 @@ import assert from 'node:assert/strict'
 import http from 'node:http'
 import zlib from 'node:zlib'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { createProxy, callerRefusal } from '../lib/proxy.mjs'
 import { PLACEHOLDER_SIGNATURE } from '../lib/signatures.mjs'
 import { ID_PREFIX } from '../lib/models.mjs'
 import { request } from './request.mjs'
+import { tempDir } from './tempdir.mjs'
 
 const CATALOGUE = {
   models: {
@@ -116,7 +116,7 @@ before(async () => {
   googleUrl = `http://127.0.0.1:${googlePort}`
   const magpiePort = await listen(magpieServer)
   magpieUrl = `http://127.0.0.1:${magpiePort}`
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-proxy-'))
+  dir = tempDir('agy-native-proxy-')
   stateFile = path.join(dir, 'agy-native.json')
   writeState({ enabled: true, gatewayUrl: magpieUrl, gatewayKey: 'agent-key', models: MODELS })
   proxy = createProxy({ stateFile, dataDir: path.join(dir, 'data'), options: { upstream: `http://127.0.0.1:${googlePort}` }, token: 'secret' })

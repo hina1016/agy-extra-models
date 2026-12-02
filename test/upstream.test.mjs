@@ -8,13 +8,13 @@ import assert from 'node:assert/strict'
 import http from 'node:http'
 import zlib from 'node:zlib'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { createProxy } from '../core/lib/proxy.mjs'
+import { tempDir } from '../core/test/tempdir.mjs'
 
 const AGY_UA = 'antigravity/cli/1.5.20 (aidev_client; os_type=darwin; arch=arm64; auth_method=consumer)'
 
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'agy-extra-upstream-'))
+const tmp = () => tempDir('agy-extra-upstream-')
 const listen = server => new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server.address().port)))
 const pairs = raw => raw.flatMap((value, i) => (i % 2 ? [] : [[value, raw[i + 1]]]))
 

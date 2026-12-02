@@ -5,18 +5,18 @@ import assert from 'node:assert/strict'
 import http from 'node:http'
 import net from 'node:net'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { runSupervisor } from '../src/runner.mjs'
 import { placesOf, saveConfig } from '../src/config.mjs'
 import { KEY_ENV, VERSION, readJSON, writeJSON } from '../core/lib/paths.mjs'
 import { BEGIN } from '../core/lib/shell.mjs'
 import { request } from '../core/test/request.mjs'
+import { tempDir } from '../core/test/tempdir.mjs'
 
 const KEY = 'sk-runner-0123456789'
 
 function setUp() {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-extra-runner-'))
+  const home = tempDir('agy-extra-runner-')
   const dir = path.join(home, 'data')
   const env = { PATH: process.env.PATH, HOME: home, AGY_NATIVE_DATA: dir }
   return { home, dir, env, places: placesOf(env, home) }

@@ -4,7 +4,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { PassThrough } from 'node:stream'
 import { main } from '../src/cli.mjs'
@@ -15,6 +14,7 @@ import { scriptedPrompter, terminalPrompter } from '../src/prompt.mjs'
 import { parsePick, parseTokens } from '../src/wizard.mjs'
 import { NAME, MAGPIE_NAME, VERSION } from '../core/lib/paths.mjs'
 import { BEGIN, blockFor, withBlock } from '../core/lib/shell.mjs'
+import { tempDir } from '../core/test/tempdir.mjs'
 
 const KEY = 'sk-wizard-0123456789'
 const DEV = slimModelsDev({
@@ -31,7 +31,7 @@ function report(model, { levels, hardFail } = {}) {
 }
 
 function harness({ answers, listed, checks = {}, health, refusedKeys = [] } = {}) {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-extra-wizard-'))
+  const home = tempDir('agy-extra-wizard-')
   const env = { HOME: home, AGY_NATIVE_DATA: path.join(home, 'data'), LANG: 'en_US.UTF-8' }
   const places = placesOf(env, home)
   const out = []

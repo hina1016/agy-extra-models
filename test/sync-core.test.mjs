@@ -3,13 +3,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { plan, apply } from '../scripts/sync-core.mjs'
+import { tempDir } from '../core/test/tempdir.mjs'
 
 function parentRepo() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sync-parent-'))
+  const dir = tempDir('sync-parent-')
   const git = (...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' })
   git('init', '-q', '-b', 'main')
   git('config', 'user.name', 'test')
@@ -46,7 +46,7 @@ function startingPoint() {
   parent.put('test/core.test.mjs', 'core test\n')
   for (const name of ['a', 'b', 'c', 'e', 'f', 'g']) parent.put(`lib/${name}.mjs`, lines(...ten))
   const first = parent.commit('1.0.0')
-  const core = fs.mkdtempSync(path.join(os.tmpdir(), 'sync-core-'))
+  const core = tempDir('sync-core-')
   return { parent, core, first }
 }
 
@@ -146,5 +146,5 @@ test('a folder that is not magpie-agy-native is refused', () => {
   const other = parentRepo()
   other.put('package.json', JSON.stringify({ name: 'something-else' }))
   other.commit('other')
-  assert.throws(() => plan({ parent: other.dir, core: fs.mkdtempSync(path.join(os.tmpdir(), 'sync-core-')) }), /something-else, not magpie-agy-native/)
+  assert.throws(() => plan({ parent: other.dir, core: tempDir('sync-core-') }), /something-else, not magpie-agy-native/)
 })

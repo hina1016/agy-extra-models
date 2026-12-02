@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { SignatureVault, PLACEHOLDER_SIGNATURE, canonicalJSON, isStandIn } from '../lib/signatures.mjs'
+import { tempDir } from './tempdir.mjs'
 
-const vaultFile = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-sig-')), 'signature-vault.json')
+const vaultFile = () => path.join(tempDir('agy-native-sig-'), 'signature-vault.json')
 const DAY = 24 * 60 * 60 * 1000
 
 test('canonicalJSON ignores key order and keeps array order', () => {

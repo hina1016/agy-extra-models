@@ -12,6 +12,7 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { blockFor, withBlock } from '../lib/shell.mjs'
 import { request } from './request.mjs'
+import { tempDir } from './tempdir.mjs'
 
 const DAEMON = fileURLToPath(new URL('../daemon.mjs', import.meta.url))
 
@@ -33,7 +34,7 @@ async function waitFor(check, ms = 10000) {
 }
 
 test('switched off with no supervisor left, the endpoint takes its own block out and keeps serving', async t => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-daemon-'))
+  const home = tempDir('agy-native-daemon-')
   const data = path.join(home, 'data')
   const state = path.join(home, 'agy-native.json')
   fs.mkdirSync(data)
@@ -68,7 +69,7 @@ test('switched off with no supervisor left, the endpoint takes its own block out
 })
 
 test('with its supervisor gone and nothing using it, the endpoint takes its block out and goes; the supervisor’s checks or requests keep it', { timeout: 30000 }, async t => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-daemon-'))
+  const home = tempDir('agy-native-daemon-')
   const data = path.join(home, 'data')
   const state = path.join(home, 'agy-native.json')
   fs.mkdirSync(data)

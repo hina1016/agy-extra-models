@@ -1,15 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
 import { execFile, execFileSync } from 'node:child_process'
 import { promisify } from 'node:util'
 import { blockFor, withBlock, withoutBlock, applyBlock, profilesFor, loginShellOf, BEGIN, END } from '../lib/shell.mjs'
 import { createProxy } from '../lib/proxy.mjs'
+import { tempDir } from './tempdir.mjs'
 
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-shell-'))
+const tmp = () => tempDir('agy-native-shell-')
 const run = promisify(execFile)
 
 test('the block sets CLOUD_CODE_URL only when the endpoint answers as itself', () => {

@@ -5,15 +5,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { createProxy } from '../core/lib/proxy.mjs'
 import { NAME, HEALTH_PATH } from '../core/lib/paths.mjs'
 import { contextOf } from '../src/cli.mjs'
 import { endpointHealth, stopEndpoint } from '../src/manage.mjs'
+import { tempDir } from '../core/test/tempdir.mjs'
 
 test('the commands reach a real endpoint: its health, and its exit with the token', async t => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-extra-manage-'))
+  const home = tempDir('agy-extra-manage-')
   const data = path.join(home, 'data')
   fs.mkdirSync(data)
   fs.writeFileSync(path.join(data, 'control.token'), 'the-token')

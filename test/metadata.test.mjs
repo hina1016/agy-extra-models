@@ -1,10 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
-import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fromGeminiList, fromOpenAIList, listModels, slimModelsDev, publicFigures, loadModelsDev } from '../src/metadata.mjs'
+import { tempDir } from '../core/test/tempdir.mjs'
 
 const KEY = 'sk-list-0123456789'
 
@@ -103,7 +102,7 @@ test('a provider prefix is tried joined on, ids come before canonical relatives,
 })
 
 test('models.dev is fetched at most once a day; an older copy stands in when it is down', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-extra-dev-'))
+  const dir = tempDir('agy-extra-dev-')
   const cacheFile = path.join(dir, 'models.dev.json')
   let fetches = 0
   const up = async () => {

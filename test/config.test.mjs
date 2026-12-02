@@ -1,12 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
 import { placesOf, normalizeEndpoint, normalizeConfig, readConfig, saveConfig, stateOf, optionsOf } from '../src/config.mjs'
 import { keyOf, connected, optionsOf as coreOptionsOf, stateFile, KEY_ENV } from '../core/lib/paths.mjs'
+import { tempDir } from '../core/test/tempdir.mjs'
 
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'agy-extra-config-'))
+const tmp = () => tempDir('agy-extra-config-')
 
 test('the default data folder gets the plain job and keychain names; another folder gets its own', () => {
   const home = '/Users/someone'

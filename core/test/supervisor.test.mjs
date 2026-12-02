@@ -8,6 +8,7 @@ import path from 'node:path'
 import net from 'node:net'
 import { startSupervisor, compareVersions } from '../lib/supervisor.mjs'
 import { request } from './request.mjs'
+import { tempDir } from './tempdir.mjs'
 
 test('compareVersions orders plugin versions', () => {
   assert.equal(compareVersions('0.1.1', '0.1.0'), 1)
@@ -45,7 +46,7 @@ function stopDaemon(data) {
 }
 
 test('the row switched on starts the endpoint and the block; switched off takes the block out', async t => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-home-'))
+  const home = tempDir('agy-native-home-')
   const zshrc = path.join(home, '.zshrc')
   fs.writeFileSync(zshrc, '# mine\n')
   const state = path.join(home, '.config', 'agy-extra-models', 'state.json')
@@ -86,7 +87,7 @@ test('the row switched on starts the endpoint and the block; switched off takes 
 })
 
 test('options changed: the endpoint hands over to a new one instead of being stopped', async t => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-home-'))
+  const home = tempDir('agy-native-home-')
   const state = path.join(home, '.config', 'agy-extra-models', 'state.json')
   const data = path.join(home, '.config', 'agy-extra-models')
   fs.mkdirSync(path.dirname(state), { recursive: true })

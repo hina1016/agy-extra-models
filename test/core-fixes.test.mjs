@@ -9,7 +9,6 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { PLACEHOLDER_SIGNATURE } from '../core/lib/signatures.mjs'
 import { injectCatalogue, MAX_DECLARED_OUTPUT } from '../core/lib/catalog.mjs'
@@ -17,6 +16,7 @@ import { groupsFor } from '../core/lib/models.mjs'
 import { PlaceholderPool } from '../core/lib/placeholders.mjs'
 import { createProxy } from '../core/lib/proxy.mjs'
 import { request } from '../core/test/request.mjs'
+import { tempDir } from '../core/test/tempdir.mjs'
 
 // What the language server hands back for the stand-in: the same bytes, in standard base64.
 const RE_ENCODED = 'skip/thought/signature/validator'
@@ -30,7 +30,7 @@ test('an entry declares its own output up to 64K and half its window', () => {
     { id: 'acme/flash', name: 'Flash', context: 1000000, output: 32768 },
     { id: 'acme/small', name: 'Small', context: 100000, output: 64000 },
   ])
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-extra-fixes-'))
+  const dir = tempDir('agy-extra-fixes-')
   const { catalogue } = injectCatalogue({ models: {} }, families, new PlaceholderPool(path.join(dir, 'placeholders.json')))
   const declared = id => catalogue.models[id].maxOutputTokens
   // the compaction point is the window less this, or less 40000 when it is smaller
@@ -58,7 +58,7 @@ test('through the local endpoint: the re-encoded stand-in and a "model" turn of 
     })
   })
   await new Promise(resolve => gateway.listen(0, '127.0.0.1', resolve))
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-extra-fixes-'))
+  const dir = tempDir('agy-extra-fixes-')
   const stateFile = path.join(dir, 'state.json')
   fs.writeFileSync(stateFile, JSON.stringify({ enabled: true, gatewayUrl: `http://127.0.0.1:${gateway.address().port}`, models: [{ id: 'acme/chat', name: 'Chat', context: 200000, output: 8192 }] }))
   const proxy = createProxy({ stateFile, dataDir: path.join(dir, 'data'), options: { upstream: 'http://127.0.0.1:9' }, token: 't' })

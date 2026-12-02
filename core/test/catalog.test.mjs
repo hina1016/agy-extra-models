@@ -1,14 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { normalizeModel, groupsFor, resolveVariant, slugOf } from '../lib/models.mjs'
 import { injectCatalogue, DEFAULT_API_PROVIDER, CAPPED_API_PROVIDERS } from '../lib/catalog.mjs'
 import { PlaceholderPool, BAND } from '../lib/placeholders.mjs'
 import { injectRoles, roleIds, keepMendelOnCloudCode } from '../lib/flags.mjs'
+import { tempDir } from './tempdir.mjs'
 
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-catalog-'))
+const tmp = () => tempDir('agy-native-catalog-')
 const pool = () => new PlaceholderPool(path.join(tmp(), 'placeholders.json'))
 const numberOf = entry => Number(entry.model.slice('MODEL_PLACEHOLDER_M'.length))
 

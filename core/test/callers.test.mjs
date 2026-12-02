@@ -6,9 +6,9 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { createProxy } from '../lib/proxy.mjs'
+import { tempDir } from './tempdir.mjs'
 
 const google = []
 const magpie = []
@@ -63,7 +63,7 @@ before(async () => {
   })
   const googleUrl = `http://127.0.0.1:${await listen(googleServer)}`
   const magpieUrl = `http://127.0.0.1:${await listen(magpieServer)}`
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-callers-'))
+  const dir = tempDir('agy-native-callers-')
   const stateFile = path.join(dir, 'agy-native.json')
   fs.writeFileSync(stateFile, JSON.stringify({
     enabled: true, gatewayUrl: magpieUrl, gatewayKey: 'mg-SECRETKEY',

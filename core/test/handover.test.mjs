@@ -3,7 +3,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
 import net from 'node:net'
@@ -11,10 +10,11 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { claimSuccession, waitingSuccessor, SUCCESSOR_LOCK } from '../lib/handover.mjs'
 import { request } from './request.mjs'
+import { tempDir } from './tempdir.mjs'
 
 const DAEMON = fileURLToPath(new URL('../daemon.mjs', import.meta.url))
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-handover-'))
+const tmp = () => tempDir('agy-native-handover-')
 
 const freePort = () => new Promise(resolve => {
   const server = net.createServer().listen(0, '127.0.0.1', () => {
