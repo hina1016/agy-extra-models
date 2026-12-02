@@ -2,24 +2,24 @@
 // profile block written while the agent row is switched on, and takes the block out
 // when it is switched off. The daemon is a process of its own, so a plugin host that
 // restarts (a plugin installed, updated or switched) never takes it down; it winds
-// itself down once the row is off and nothing has used it for a while. A daemon of
-// another version, or with other options, hands over to a new one without cutting a
-// request (handover.mjs).
+// itself down once the row is off, or its supervisor has gone, and nothing has used it
+// for a while. A daemon of another version, or with other options, hands over to a
+// new one without cutting a request (handover.mjs).
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { NAME, MAGPIE_NAME, VERSION, HEALTH_PATH, EXIT_PATH, HANDOVER_PATH, stateFile, dataDir, readJSON, writeJSON, optionsOf, connected } from './paths.mjs'
+import { NAME, MAGPIE_NAME, VERSION, HEALTH_PATH, EXIT_PATH, HANDOVER_PATH, SUPERVISOR_HEADER, stateFile, dataDir, readJSON, writeJSON, optionsOf, connected } from './paths.mjs'
 import { waitingSuccessor } from './handover.mjs'
-import { blockFor, profilesFor, allProfiles, applyBlock } from './shell.mjs'
+import { blockFor, profilesFor, allProfiles, applyBlock, loginShellOf } from './shell.mjs'
 import { askLocal } from './local.mjs'
 
 const CHECK_EVERY = 30 * 1000
 const SPAWN_GAP = 10 * 1000
 
 async function health(port) {
-  const reply = await askLocal(port, HEALTH_PATH)
+  const reply = await askLocal(port, HEALTH_PATH, { headers: { [SUPERVISOR_HEADER]: '1' } })
   if (!reply) return undefined
   if (reply.status < 200 || reply.status > 299) return { other: true }
   return reply.json?.name === NAME ? reply.json : { other: true, name: reply.json?.name }
@@ -47,7 +47,8 @@ export function startSupervisor({
   home = os.homedir(),
   execPath = process.execPath,
   daemonPath = fileURLToPath(new URL('../daemon.mjs', import.meta.url)),
-  loginShell = env.SHELL || os.userInfo().shell || '',
+  platform = process.platform,
+  loginShell = loginShellOf(env, { platform }),
   checkEvery = CHECK_EVERY,
 } = {}) {
   if (globalThis.__agyNativeSupervisor) return globalThis.__agyNativeSupervisor
@@ -66,6 +67,11 @@ export function startSupervisor({
     if (JSON.stringify(readJSON(optionsFile, null)) !== JSON.stringify(options)) writeJSON(optionsFile, options)
   }
 
+  // execPath is the node this process runs on with links resolved, so an upgrade that
+  // removes that version leaves nothing there to start. The child's 'error' is left
+  // unhandled on purpose: it takes the supervisor down, and launchd starts it again with
+  // the node the LaunchAgent names (src/launchd.mjs nodeFor), a link the upgrade keeps
+  // pointing at a node that is there.
   function startDaemon(what = `the ${NAME} endpoint`) {
     if (Date.now() - lastSpawn < SPAWN_GAP) return
     lastSpawn = Date.now()
@@ -123,7 +129,7 @@ export function startSupervisor({
   function applyShell(on) {
     const scope = on ? options.shell : 'off'
     const backups = path.join(dir, 'backups')
-    const wanted = scope === 'off' ? [] : profilesFor(home, loginShell, env)
+    const wanted = scope === 'off' ? [] : profilesFor(home, loginShell, env, { platform, scope })
     const keep = new Set(wanted.map(p => p.file))
     for (const p of wanted) {
       try {

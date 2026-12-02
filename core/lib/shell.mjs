@@ -1,5 +1,6 @@
 // The marked block in the user's shell profiles that points Antigravity at the
-// plugin's endpoint.
+// plugin's endpoint, on macOS and Linux. (Antigravity on Windows reads no shell
+// profile, so this project doesn't run there.)
 //
 // Antigravity's app starts its language server with the environment of the user's
 // login shell, read again at every start (`$SHELL -ilc env`, with
@@ -7,14 +8,17 @@
 // without touching the app. The block sets it only while the plugin's own endpoint
 // answers on the port, as its health reply names it: with the endpoint down, or
 // another program on the port, Antigravity goes straight to Google as before, and its
-// Google token goes to no one else.
+// Google token goes to no one else. It asks with curl, or with wget where there is no
+// curl (a Ubuntu desktop comes with wget only), and never through a proxy, as the
+// endpoint is on this computer.
 //
 // Taking the block out puts the profile back as it was: the block is added after one
 // line break and taken out with it, and a profile the plugin made is deleted again
 // once nothing else is in it.
 import fs from 'node:fs'
 import path from 'node:path'
-import { NAME, HEALTH_PATH } from './paths.mjs'
+import { execFileSync } from 'node:child_process'
+import { NAME, HEALTH_PATH, replaceFile } from './paths.mjs'
 
 export const BEGIN = '# >>> agy-extra-models >>>'
 export const END = '# <<< agy-extra-models <<<'
@@ -26,24 +30,35 @@ const NOTE = [
 const MARK = `"name":"${NAME}"`
 
 // sh: the reply is matched with `case`, not piped to grep, so a profile that sets
-// pipefail doesn't make the check fail. fish has no pipefail.
+// pipefail doesn't make the check fail; fish, which has no pipefail, matches it with
+// its own `string match`, so needs no grep. `command` skips an alias or function of
+// the same name. With scope "all" the block acts in interactive shells only: a
+// desktop session also reads ~/.profile when it starts, and what it exported then
+// would reach every program, long after the endpoint went.
 export function blockFor(kind, port, scope = 'all') {
   const url = `http://127.0.0.1:${port}`
-  const ask = `curl -fsS -m 1 ${url}${HEALTH_PATH} 2>/dev/null`
+  const curl = `command curl -fsS -m 1 --noproxy '*' ${url}${HEALTH_PATH} 2>/dev/null`
+  const wget = `command wget -qO- -T 1 -t 1 --no-proxy ${url}${HEALTH_PATH} 2>/dev/null`
   if (kind === 'fish') {
-    const guard = scope === 'app' ? 'set -q ANTIGRAVITY_RESOLVING_ENVIRONMENT; and ' : ''
+    const when = scope === 'app' ? 'set -q ANTIGRAVITY_RESOLVING_ENVIRONMENT' : 'status is-interactive'
     return [BEGIN, ...NOTE,
-      `if ${guard}command -q curl; and ${ask} | grep -q '${MARK}'`,
+      `if ${when}; and begin`,
+      `        command -q curl; and ${curl}`,
+      `        or begin; command -q wget; and ${wget}; end`,
+      `    end | string match -q -- '*${MARK}*'`,
       `    set -gx CLOUD_CODE_URL ${url}`,
       'end', END, ''].join('\n')
   }
-  const guard = scope === 'app' ? '[ -n "$ANTIGRAVITY_RESOLVING_ENVIRONMENT" ] && ' : ''
-  return [BEGIN, ...NOTE,
-    `if ${guard}command -v curl >/dev/null 2>&1; then`,
-    `  case "$(${ask})" in`,
+  const ask = [
+    `  case "$(${curl} ||`,
+    `    ${wget})" in`,
     `    *'${MARK}'*) export CLOUD_CODE_URL=${url} ;;`,
     '  esac',
-    'fi', END, ''].join('\n')
+  ]
+  if (scope === 'app') {
+    return [BEGIN, ...NOTE, 'if [ -n "$ANTIGRAVITY_RESOLVING_ENVIRONMENT" ]; then', ...ask, 'fi', END, ''].join('\n')
+  }
+  return [BEGIN, ...NOTE, 'case $- in', '*i*)', ...ask, '  ;;', 'esac', END, ''].join('\n')
 }
 
 function exists(file) {
@@ -55,16 +70,52 @@ function exists(file) {
   }
 }
 
-// The profiles an interactive login shell reads, for the login shell and for any
-// other shell whose profile is there.
-export function profilesFor(home, loginShell = '', env = process.env) {
+// The user's login shell as Antigravity finds it: $SHELL, else the user's entry in the
+// user database. Bun's os.userInfo() doesn't read that database: without $SHELL (magpie
+// started by a service, or in a container) it says the shell is "unknown".
+export function loginShellOf(env = process.env, { platform = process.platform, uid = process.getuid?.(), run = execFileSync, passwd = '/etc/passwd' } = {}) {
+  if (env.SHELL) return env.SHELL
+  if (platform === 'win32' || uid === undefined) return ''
+  const ask = (file, args) => {
+    try {
+      return String(run(file, args, { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }))
+    } catch {
+      return ''
+    }
+  }
+  const fromEntry = line => {
+    const shell = line?.trim().split(':')[6] || ''
+    return shell.startsWith('/') ? shell : ''
+  }
+  if (platform === 'darwin') {
+    return ask('/usr/bin/dscacheutil', ['-q', 'user', '-a', 'uid', String(uid)]).match(/^shell:\s*(\/\S*)/m)?.[1] || ''
+  }
+  // getent also asks LDAP and the like; /etc/passwd where there is no getent.
+  const entry = ask('getent', ['passwd', String(uid)])
+  if (entry) return fromEntry(entry)
+  try {
+    return fromEntry(fs.readFileSync(passwd, 'utf8').split('\n').find(line => line.split(':')[2] === String(uid)))
+  } catch {
+    return ''
+  }
+}
+
+// The profiles the shells read: the login shell's, for Antigravity, and any other
+// shell's whose profile is there. On Linux a terminal starts bash as a non-login
+// shell, which reads only ~/.bashrc, so with scope "all" that gets the block as well.
+// None on Windows, where Antigravity reads no shell profile.
+export function profilesFor(home, loginShell = '', env = process.env, { platform = process.platform, scope = 'all' } = {}) {
+  if (platform === 'win32') return []
   const shell = path.basename(loginShell)
   const out = []
   const zshrc = path.join(env.ZDOTDIR || home, '.zshrc')
   if (shell === 'zsh' || exists(zshrc)) out.push({ file: zshrc, kind: 'sh' })
   const bashProfiles = ['.bash_profile', '.bash_login', '.profile'].map(f => path.join(home, f))
   const bash = bashProfiles.find(exists)
-  if (shell === 'bash' || exists(bashProfiles[0])) out.push({ file: bash || bashProfiles[0], kind: 'sh' })
+  if (shell === 'bash' || exists(bashProfiles[0])) {
+    out.push({ file: bash || bashProfiles[0], kind: 'sh' })
+    if (platform !== 'darwin' && scope === 'all') out.push({ file: path.join(home, '.bashrc'), kind: 'sh' })
+  }
   const fish = path.join(env.XDG_CONFIG_HOME || path.join(home, '.config'), 'fish', 'config.fish')
   if (shell === 'fish' || exists(fish)) out.push({ file: fish, kind: 'fish' })
   return out
@@ -180,6 +231,6 @@ export function applyBlock(file, block, backupDir, { port } = {}) {
   fs.mkdirSync(path.dirname(real), { recursive: true })
   const tmp = `${real}.agy-native.${process.pid}.tmp`
   fs.writeFileSync(tmp, after, { mode })
-  fs.renameSync(tmp, real)
+  replaceFile(tmp, real)
   return true
 }

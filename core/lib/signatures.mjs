@@ -11,6 +11,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
+import { replaceFile } from './paths.mjs'
 
 export const PLACEHOLDER_SIGNATURE = 'skip_thought_signature_validator'
 const DAY = 24 * 60 * 60 * 1000
@@ -110,7 +111,7 @@ export class SignatureVault {
       fs.mkdirSync(path.dirname(this.file), { recursive: true })
       const tmp = `${this.file}.${process.pid}.tmp`
       fs.writeFileSync(tmp, JSON.stringify({ v: 1, entries: [...this.entries].map(([key, e]) => [key, e.sig, e.at]) }), { mode: 0o600 })
-      fs.renameSync(tmp, this.file)
+      replaceFile(tmp, this.file)
     } catch {}
   }
 }

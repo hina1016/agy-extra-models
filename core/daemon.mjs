@@ -2,7 +2,8 @@
 // Bun, started from index.mjs). `node daemon.mjs` runs it by hand; AGY_NATIVE_STATE
 // and AGY_NATIVE_DATA move its files, AGY_NATIVE_PORT its port, AGY_NATIVE_ECHO=1
 // copies its log to stderr, and AGY_NATIVE_CHECK_MS shortens its minute between
-// checks of the row (for tests).
+// checks of the row (for tests). AGY_NATIVE_GONE_MS and AGY_NATIVE_RETIRE_MS change how
+// long it waits before it goes once its supervisor has gone (below).
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -13,8 +14,15 @@ import { allProfiles, applyBlock } from './lib/shell.mjs'
 import { askLocal } from './lib/local.mjs'
 import { NAME, MAGPIE_NAME, VERSION, HEALTH_PATH, stateFile, dataDir, readJSON, makeLogger, connected, optionsOf } from './lib/paths.mjs'
 
+const ms = (name, fallback) => (Number(process.env[name]) > 0 ? Number(process.env[name]) : fallback)
 const IDLE_MS = 10 * 60 * 1000
-const CHECK_MS = Number(process.env.AGY_NATIVE_CHECK_MS) > 0 ? Number(process.env.AGY_NATIVE_CHECK_MS) : 60 * 1000
+const CHECK_MS = ms('AGY_NATIVE_CHECK_MS', 60 * 1000)
+// The supervisor (agy-extra-models run, which the LaunchAgent keeps running) checks on
+// the endpoint every 30 seconds while switched on; none for this long, and it is gone
+// (its LaunchAgent unloaded, or no longer able to start it).
+const GONE_MS = ms('AGY_NATIVE_GONE_MS', 2 * 60 * 1000)
+// With the supervisor gone, the endpoint goes once nothing has used it for this long.
+const RETIRE_MS = ms('AGY_NATIVE_RETIRE_MS', 30 * 60 * 1000)
 // How often a successor tries the port while the endpoint in place finishes.
 const RETRY_MS = 50
 const dir = dataDir()
@@ -145,29 +153,43 @@ fs.writeFileSync(path.join(dir, 'daemon.pid'), String(process.pid))
 // Takes the shell block that points at this endpoint out of the profiles. The
 // supervisor does that as soon as the row goes off, but it isn't there to do it when
 // the plugin is removed and magpie's plugin host starts again first.
-function takeOutBlocks() {
+function takeOutBlocks(why) {
   const backups = path.join(dir, 'backups')
   for (const { file: profile } of allProfiles(os.homedir(), process.env)) {
     try {
-      if (applyBlock(profile, undefined, backups, { port: options.port })) log('info', `switched off: CLOUD_CODE_URL block taken out of ${profile}`)
+      if (applyBlock(profile, undefined, backups, { port: options.port })) log('info', `${why}: CLOUD_CODE_URL block taken out of ${profile}`)
     } catch (error) {
       log('error', `could not update ${profile}: ${error.message}`)
     }
   }
 }
 
+const minutes = n => `${Math.round(n / 60000)} min`
+
 // Switched off in magpie: keep serving language servers started before, then go. The
 // block goes once the row has been off for two checks in a row, or as the endpoint
 // goes, whichever is first.
+//
+// The endpoint doesn't go with its supervisor: language servers started before keep
+// their CLOUD_CODE_URL, so it goes on serving them. But once the supervisor has gone
+// and nothing has used the endpoint for half an hour, it goes, and takes the block out,
+// so what starts next talks to Google directly rather than to an endpoint no one looks
+// after. The supervisor puts both back when it starts again. A request still in flight
+// (a long generation) keeps it.
 let offChecks = 0
 setInterval(() => {
+  const idle = Date.now() - Math.max(proxy.stats.lastRequest, proxy.stats.started)
   if (connected(readJSON(file, {}))) {
     offChecks = 0
+    const gone = Date.now() - proxy.stats.lastSupervisor
+    if (!handingOver && proxy.inFlight === 0 && gone > GONE_MS && idle > RETIRE_MS) {
+      takeOutBlocks('supervisor gone, and the endpoint idle')
+      stop(`supervisor gone for ${minutes(gone)}, and nothing used the endpoint for ${minutes(idle)}`)
+    }
     return
   }
   offChecks++
-  const idle = Date.now() - Math.max(proxy.stats.lastRequest, proxy.stats.started)
-  if (offChecks === 2 || idle > IDLE_MS) takeOutBlocks()
+  if (offChecks === 2 || idle > IDLE_MS) takeOutBlocks('switched off')
   if (idle > IDLE_MS) stop('switched off, and idle')
 }, CHECK_MS)
 process.on('SIGTERM', () => stop('SIGTERM'))

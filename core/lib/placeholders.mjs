@@ -8,6 +8,7 @@
 // next free one, so ids spread over BAND instead of crowding its start.
 import fs from 'node:fs'
 import path from 'node:path'
+import { replaceFile } from './paths.mjs'
 
 export const BAND = Object.freeze({ from: 1000, to: 1650 })
 const SIZE = BAND.to - BAND.from + 1
@@ -102,7 +103,7 @@ export class PlaceholderPool {
       fs.mkdirSync(path.dirname(this.file), { recursive: true })
       const tmp = `${this.file}.${process.pid}.tmp`
       fs.writeFileSync(tmp, JSON.stringify({ v: 1, bindings: this.bindings }), { mode: 0o600 })
-      fs.renameSync(tmp, this.file)
+      replaceFile(tmp, this.file)
     } catch {}
   }
 }

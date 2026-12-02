@@ -11,6 +11,9 @@ export const DEFAULT_UPSTREAM = 'https://daily-cloudcode-pa.googleapis.com'
 export const HEALTH_PATH = '/__agy-native/health'
 export const EXIT_PATH = '/__agy-native/exit'
 export const HANDOVER_PATH = '/__agy-native/handover'
+// Sent with the supervisor's health checks: an endpoint that hasn't had one for a
+// while knows its supervisor is gone (daemon.mjs).
+export const SUPERVISOR_HEADER = 'x-agy-native-supervisor'
 
 // The file the configuration is turned into for the endpoint (src/config.mjs), and
 // the folder kept for its own files. Overridable for tests.
@@ -31,11 +34,29 @@ export function readJSON(file, fallback) {
   }
 }
 
+// Puts tmp in file's place. On Windows a file another program holds open for a moment
+// (an antivirus scan, the search indexer) can't be replaced then, so it is tried again
+// for up to a second; tmp is deleted if it still can't be.
+export function replaceFile(tmp, file, platform = process.platform) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      fs.renameSync(tmp, file)
+      return
+    } catch (error) {
+      if (platform !== 'win32' || attempt >= 20 || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) {
+        fs.rmSync(tmp, { force: true })
+        throw error
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50)
+    }
+  }
+}
+
 export function writeJSON(file, value, mode = 0o600) {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   const tmp = `${file}.${process.pid}.tmp`
   fs.writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n', { mode })
-  fs.renameSync(tmp, file)
+  replaceFile(tmp, file)
 }
 
 // The options the plugin's row in magpie sets, with their defaults.

@@ -26,7 +26,7 @@ import { PlaceholderPool } from './placeholders.mjs'
 import { SignatureVault } from './signatures.mjs'
 import { magpieRequest, magpiePath, sseEvent, SSEParser, partsOf, errorMessage, cloudCodeError } from './gemini.mjs'
 import { send, requestHeaders, responseHeaders, pipeBody, drained } from './upstream.mjs'
-import { NAME, VERSION, HEALTH_PATH, EXIT_PATH, HANDOVER_PATH, readJSON, connected, keyOf, optionsOf } from './paths.mjs'
+import { NAME, VERSION, HEALTH_PATH, EXIT_PATH, HANDOVER_PATH, SUPERVISOR_HEADER, readJSON, connected, keyOf, optionsOf } from './paths.mjs'
 
 const MAX_BODY = 64 * 1024 * 1024
 const CATALOGUE_PATH = '/v1internal:fetchAvailableModels'
@@ -120,7 +120,9 @@ export function createProxy({ stateFile, dataDir, options: rawOptions = {}, log 
   const upstream = new URL(options.upstream)
   const pool = new PlaceholderPool(path.join(dataDir, 'placeholders.json'))
   const vault = new SignatureVault(path.join(dataDir, 'signature-vault.json'))
-  const stats = { started: Date.now(), lastRequest: 0, forwarded: 0, served: 0, catalogues: 0 }
+  // lastSupervisor: the last health check from the supervisor, which counts as one at
+  // the start (daemon.mjs retires an endpoint its supervisor has left behind).
+  const stats = { started: Date.now(), lastRequest: 0, lastSupervisor: Date.now(), forwarded: 0, served: 0, catalogues: 0 }
   let inFlight = 0
   let leaving = 0
   let cache = { key: '', state: {}, groups: [] }
@@ -357,6 +359,7 @@ export function createProxy({ stateFile, dataDir, options: rawOptions = {}, log 
     }
     const pathname = new URL(url, 'http://localhost').pathname
     if (pathname === HEALTH_PATH && req.method === 'GET') {
+      if (req.headers[SUPERVISOR_HEADER]) stats.lastSupervisor = Date.now()
       const { state, groups } = current()
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
       res.end(JSON.stringify({
